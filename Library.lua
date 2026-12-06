@@ -16684,5 +16684,175 @@ function Library:Unload()
     getgenv().Library = nil
 end
 
+
+--// Resonance: standalone panel (no full window chrome)
+function Library:CreatePanel(PanelInfo)
+    PanelInfo = PanelInfo or {}
+
+    local Title = PanelInfo.Title or "Panel"
+    local Size = PanelInfo.Size or UDim2.fromOffset(380, 300)
+    local MinSize = PanelInfo.MinSize or Vector2.new(260, 180)
+    local ToggleKey = PanelInfo.ToggleKeybind or Enum.KeyCode.N
+    local CornerRadius = PanelInfo.CornerRadius or 15
+    local Position = PanelInfo.Position
+
+    Library.OriginalMinSize = MinSize
+    Library.MinSize = MinSize
+
+    local Window = Library:CreateWindow({
+        Title = Title,
+        Footer = PanelInfo.Footer or "",
+        ToggleKeybind = ToggleKey,
+        Center = Position == nil,
+        Position = Position,
+        Size = Size,
+        AutoShow = false,
+        EnableSidebarResize = false,
+        UnlockMouseWhileOpen = PanelInfo.UnlockMouseWhileOpen ~= false,
+        ShowCustomCursor = PanelInfo.ShowCustomCursor ~= false,
+        Icon = PanelInfo.Icon,
+        IconSize = PanelInfo.IconSize or UDim2.fromOffset(28, 28),
+        CornerRadius = CornerRadius,
+        Compact = true,
+        GlobalSearch = false,
+        Animations = PanelInfo.Animations or {
+            ToggleWindow = false,
+            TabSwitch = false,
+            Dropdown = true,
+            Groupbox = true,
+            KeyPicker = true,
+        },
+    })
+
+    if Window.SetCornerRadius then
+        pcall(function()
+            Window:SetCornerRadius(CornerRadius)
+        end)
+    end
+
+    if Window.MainFrame then
+        Window.MainFrame.Visible = false
+    end
+
+    local Panel = {
+        Window = Window,
+        MainFrame = Window.MainFrame,
+        Box = nil,
+        Float = nil,
+        Open = true,
+        MinSize = MinSize,
+    }
+
+    function Panel:AddTab(...)
+        return Window:AddTab(...)
+    end
+
+    local function GetFloat()
+        return Panel.Box and Panel.Box.PopOutFloat
+    end
+
+    function Panel:SetOpen(Visible)
+        Panel.Open = Visible == true
+        local Float = GetFloat()
+        if Float then
+            Float.Visible = Panel.Open
+        end
+        Library.Toggled = Panel.Open
+    end
+
+    function Panel:Toggle()
+        Panel:SetOpen(not Panel.Open)
+    end
+
+    function Panel:Commit(Box, FloatPosition)
+        assert(Box, "Panel:Commit requires a groupbox")
+        Panel.Box = Box
+
+        if Box.SetPoppedOut then
+            Box:SetPoppedOut(true, FloatPosition or Position)
+        end
+
+        task.wait()
+
+        local Float = GetFloat()
+        Panel.Float = Float
+
+        if Window.MainFrame then
+            pcall(function()
+                Window.MainFrame:Destroy()
+            end)
+            Window.MainFrame = nil
+            Panel.MainFrame = nil
+        end
+
+        pcall(function()
+            local Sg = Library.ScreenGui
+            if not Sg then
+                return
+            end
+            for _, Child in ipairs(Sg:GetChildren()) do
+                if Child:IsA("GuiObject") and (Child.Name == "Main" or Child.Name == "KeybindFrame") then
+                    Child:Destroy()
+                end
+            end
+        end)
+
+        if Float then
+            Float.Visible = true
+            Library.MinSize = Panel.MinSize
+
+            -- resize handle (bottom-right), same idea as normal window
+            local ResizeHandle = New("TextButton", {
+                AnchorPoint = Vector2.new(1, 1),
+                BackgroundTransparency = 1,
+                Position = UDim2.fromScale(1, 1),
+                Size = UDim2.fromOffset(18, 18),
+                Text = "",
+                ZIndex = 50,
+                Parent = Float,
+            })
+
+            local Grip = New("ImageLabel", {
+                AnchorPoint = Vector2.new(1, 1),
+                BackgroundTransparency = 1,
+                Position = UDim2.fromScale(1, 1),
+                Size = UDim2.fromOffset(12, 12),
+                Image = "rbxassetid://4465112363",
+                ImageTransparency = 0.35,
+                ImageColor3 = "FontColor",
+                ZIndex = 51,
+                Parent = ResizeHandle,
+            })
+
+            Library:MakeResizable(Float, ResizeHandle, function()
+                if Box.Resize then
+                    Box:Resize(true)
+                end
+            end)
+
+            -- if float uses AutomaticSize.Y, allow width resize primarily
+            if Float.AutomaticSize == Enum.AutomaticSize.Y then
+                -- keep auto height, MakeResizable still updates Size Y which is fine
+            end
+        end
+
+        Panel:SetOpen(true)
+
+        -- N / custom keybind toggles only this panel
+        Library:GiveSignal(UserInputService.InputBegan:Connect(function(Input, Gp)
+            if Gp or Library.Unloaded then
+                return
+            end
+            if Input.KeyCode == ToggleKey then
+                Panel:Toggle()
+            end
+        end))
+
+        return Panel
+    end
+
+    return Panel
+end
+
 getgenv().Library = Library
 return Library
