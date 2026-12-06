@@ -16690,8 +16690,8 @@ function Library:CreatePanel(PanelInfo)
     PanelInfo = PanelInfo or {}
 
     local Title = PanelInfo.Title or "Panel"
-    local Size = PanelInfo.Size or UDim2.fromOffset(380, 300)
-    local MinSize = PanelInfo.MinSize or Vector2.new(260, 180)
+    local Size = PanelInfo.Size or UDim2.fromOffset(460, 340)
+    local MinSize = PanelInfo.MinSize or Vector2.new(320, 220)
     local ToggleKey = PanelInfo.ToggleKeybind or Enum.KeyCode.N
     local CornerRadius = PanelInfo.CornerRadius or 15
     local Position = PanelInfo.Position
@@ -16800,40 +16800,53 @@ function Library:CreatePanel(PanelInfo)
         if Float then
             Float.Visible = true
             Library.MinSize = Panel.MinSize
+            Library.OriginalMinSize = Panel.MinSize
 
-            -- resize handle (bottom-right), same idea as normal window
+            local w = math.max(Panel.MinSize.X, Size.X.Offset)
+            local h = math.max(Panel.MinSize.Y, Size.Y.Offset)
+            Float.AutomaticSize = Enum.AutomaticSize.None
+            Float.Size = UDim2.fromOffset(w, h)
+
+            if Box.Holder then
+                Box.Holder.Size = UDim2.new(1, 0, 1, 0)
+            end
+            if Box.BoxHolder then
+                Box.BoxHolder.Size = UDim2.new(1, 0, 1, 0)
+            end
+            if Box.Resize then
+                Box:Resize(true)
+            end
+
             local ResizeHandle = New("TextButton", {
+                Name = "ResizeHandle",
                 AnchorPoint = Vector2.new(1, 1),
                 BackgroundTransparency = 1,
                 Position = UDim2.fromScale(1, 1),
-                Size = UDim2.fromOffset(18, 18),
+                Size = UDim2.fromOffset(22, 22),
                 Text = "",
-                ZIndex = 50,
+                ZIndex = 100,
                 Parent = Float,
             })
 
-            local Grip = New("ImageLabel", {
+            New("Frame", {
                 AnchorPoint = Vector2.new(1, 1),
-                BackgroundTransparency = 1,
                 Position = UDim2.fromScale(1, 1),
-                Size = UDim2.fromOffset(12, 12),
-                Image = "rbxassetid://4465112363",
-                ImageTransparency = 0.35,
-                ImageColor3 = "FontColor",
-                ZIndex = 51,
+                Size = UDim2.fromOffset(10, 10),
+                BackgroundColor3 = "FontColor",
+                BackgroundTransparency = 0.5,
+                BorderSizePixel = 0,
+                ZIndex = 101,
                 Parent = ResizeHandle,
             })
 
             Library:MakeResizable(Float, ResizeHandle, function()
+                if Box.Holder then
+                    Box.Holder.Size = UDim2.new(1, 0, 1, 0)
+                end
                 if Box.Resize then
                     Box:Resize(true)
                 end
             end)
-
-            -- if float uses AutomaticSize.Y, allow width resize primarily
-            if Float.AutomaticSize == Enum.AutomaticSize.Y then
-                -- keep auto height, MakeResizable still updates Size Y which is fine
-            end
         end
 
         Panel:SetOpen(true)
