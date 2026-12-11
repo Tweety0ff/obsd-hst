@@ -2615,7 +2615,7 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ((
         local FrameSize = DragFrame.AbsoluteSize
         local FramePosition
 
-        if DragFrame.Name == "ResonanceResizeCorner" then
+        if DragFrame.Name == "ResonancePacketsResizeHandle" then
             -- Calculate the hitbox from the panel's live absolute bounds instead
             -- of relying on the sibling button's last rendered Position.
             FramePosition = UI.AbsolutePosition + UI.AbsoluteSize - FrameSize
@@ -2942,7 +2942,7 @@ function Library:MakeBoxPopOut(Box: any, Options: {
 
         local MaxZ = Float.ZIndex
         for _, Child in Floats:GetChildren() do
-            if Child:IsA("GuiObject") and Child ~= Float and Child.Name ~= "ResonanceResizeCorner" then
+            if Child:IsA("GuiObject") and Child ~= Float and Child.Name ~= "ResonancePacketsResizeHandle" then
                 MaxZ = math.max(MaxZ, Child.ZIndex)
             end
         end
@@ -3236,16 +3236,18 @@ function Library:MakeBoxPopOut(Box: any, Options: {
                 return
             end
 
-            -- Keep the bottom-right resize handle clear of the drag handler.
-            local ScaleObject = Float:FindFirstChildOfClass("UIScale")
-            local Scale = math.max((ScaleObject and ScaleObject.Scale) or Library.DPIScale or 1, 0.001)
-            local HandleWidth = ResizeHandleSize.X * ResizeHandleScale * Scale
-            local HandleHeight = ResizeHandleSize.Y * ResizeHandleScale * Scale
-            local LocalPoint = Point - Float.AbsolutePosition
-            local FloatSize = Float.AbsoluteSize
-            if LocalPoint.X >= FloatSize.X - HandleWidth
-                and LocalPoint.Y >= FloatSize.Y - HandleHeight then
-                return
+            if Library.Scalable == true then
+                -- Keep the bottom-right resize handle clear of the drag handler.
+                local ScaleObject = Float:FindFirstChildOfClass("UIScale")
+                local Scale = math.max((ScaleObject and ScaleObject.Scale) or Library.DPIScale or 1, 0.001)
+                local HandleWidth = ResizeHandleSize.X * ResizeHandleScale * Scale
+                local HandleHeight = ResizeHandleSize.Y * ResizeHandleScale * Scale
+                local LocalPoint = Point - Float.AbsolutePosition
+                local FloatSize = Float.AbsoluteSize
+                if LocalPoint.X >= FloatSize.X - HandleWidth
+                    and LocalPoint.Y >= FloatSize.Y - HandleHeight then
+                    return
+                end
             end
         elseif Top ~= nil and not Header:IsDescendantOf(Top) then
             return
@@ -3256,7 +3258,7 @@ function Library:MakeBoxPopOut(Box: any, Options: {
         DragStartPos = nil
         DragDidMove = false
 
-        -- A detached Resonance panel is already popped out, so it should drag
+        -- A detached Resonance Packets panel is already popped out, so it should drag
         -- immediately instead of waiting for the pop-out hold timer.
         if Box.PoppedOut and Float then
             DragState = "Dragging"
@@ -16762,7 +16764,7 @@ function Library:Unload()
 end
 
 
---// Resonance: standalone panel (no full window chrome)
+--// Resonance Packets: standalone panel (no full window chrome)
 function Library:CreatePanel(PanelInfo)
     PanelInfo = PanelInfo or {}
 
@@ -16904,56 +16906,60 @@ function Library:CreatePanel(PanelInfo)
                 end
             end
 
-            -- A single transparent 22x22 resize target sits at the right edge,
-            -- outside Float's UIListLayout. This panel is resized horizontally only.
-            local ResizeHandleSize = Library.ResizeHandleSize or Vector2.new(22, 22)
-            local ResizeHandleScale = math.max(tonumber(Library.ResizeHandleScale) or 1, 0.01)
-            local ResizeCorner = New("TextButton", {
-                Name = "ResonanceResizeCorner",
-                AnchorPoint = Vector2.zero,
-                BackgroundTransparency = 1,
-                BorderSizePixel = 0,
-                Text = "",
-                AutoButtonColor = false,
-                Active = true,
-                Size = UDim2.fromOffset(ResizeHandleSize.X, ResizeHandleSize.Y),
-                ZIndex = Float.ZIndex + 1,
-                Parent = Floats,
-            })
-
-            local function UpdateResizeCorner()
-                if not ResizeCorner.Parent or not Float.Parent then
-                    return
+            local ResizeCorner = nil
+            if Library.Scalable == true then
+                -- A single transparent 22x22 resize target sits at the right edge,
+                -- outside Float's UIListLayout. This panel is resized horizontally only.
+                local ResizeHandleSize = Library.ResizeHandleSize or Vector2.new(22, 22)
+                local ResizeHandleScale = math.max(tonumber(Library.ResizeHandleScale) or 1, 0.01)
+                ResizeCorner = New("TextButton", {
+                    Name = "ResonancePacketsResizeHandle",
+                    AnchorPoint = Vector2.zero,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Text = "",
+                    AutoButtonColor = false,
+                    Active = true,
+                    Size = UDim2.fromOffset(ResizeHandleSize.X, ResizeHandleSize.Y),
+                    ZIndex = Float.ZIndex + 1,
+                    Parent = Floats,
+                })
+    
+                local function UpdateResizeCorner()
+                    if not ResizeCorner.Parent or not Float.Parent then
+                        return
+                    end
+                    local FloatScale = Float:FindFirstChildOfClass("UIScale")
+                    local Scale = math.max((FloatScale and FloatScale.Scale) or Library.DPIScale or 1, 0.001)
+                    local CornerWidth = ResizeHandleSize.X * ResizeHandleScale * Scale
+                    local CornerHeight = ResizeHandleSize.Y * ResizeHandleScale * Scale
+                    local LayerPosition = Floats.AbsolutePosition
+                    local FloatPosition = Float.AbsolutePosition
+                    local FloatSize = Float.AbsoluteSize
+    
+                    ResizeCorner.Size = UDim2.fromOffset(CornerWidth, CornerHeight)
+                    ResizeCorner.Position = UDim2.fromOffset(
+                        FloatPosition.X - LayerPosition.X + FloatSize.X - CornerWidth,
+                        FloatPosition.Y - LayerPosition.Y + FloatSize.Y - CornerHeight
+                    )
+                    ResizeCorner.ZIndex = Float.ZIndex + 1
+                    ResizeCorner.Visible = Float.Visible
                 end
+    
+                Library:GiveSignal(Float:GetPropertyChangedSignal("AbsolutePosition"):Connect(UpdateResizeCorner))
+                Library:GiveSignal(Float:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdateResizeCorner))
+                Library:GiveSignal(Float:GetPropertyChangedSignal("ZIndex"):Connect(UpdateResizeCorner))
+                Library:GiveSignal(Float:GetPropertyChangedSignal("Visible"):Connect(UpdateResizeCorner))
+    
                 local FloatScale = Float:FindFirstChildOfClass("UIScale")
-                local Scale = math.max((FloatScale and FloatScale.Scale) or Library.DPIScale or 1, 0.001)
-                local CornerWidth = ResizeHandleSize.X * ResizeHandleScale * Scale
-                local CornerHeight = ResizeHandleSize.Y * ResizeHandleScale * Scale
-                local LayerPosition = Floats.AbsolutePosition
-                local FloatPosition = Float.AbsolutePosition
-                local FloatSize = Float.AbsoluteSize
-
-                ResizeCorner.Size = UDim2.fromOffset(CornerWidth, CornerHeight)
-                ResizeCorner.Position = UDim2.fromOffset(
-                    FloatPosition.X - LayerPosition.X + FloatSize.X - CornerWidth,
-                    FloatPosition.Y - LayerPosition.Y + FloatSize.Y - CornerHeight
-                )
-                ResizeCorner.ZIndex = Float.ZIndex + 1
-                ResizeCorner.Visible = Float.Visible
+                if FloatScale then
+                    Library:GiveSignal(FloatScale:GetPropertyChangedSignal("Scale"):Connect(UpdateResizeCorner))
+                end
+    
+                Library:MakeResizable(Float, ResizeCorner, ResizeCallback, false)
+                UpdateResizeCorner()
+    
             end
-
-            Library:GiveSignal(Float:GetPropertyChangedSignal("AbsolutePosition"):Connect(UpdateResizeCorner))
-            Library:GiveSignal(Float:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdateResizeCorner))
-            Library:GiveSignal(Float:GetPropertyChangedSignal("ZIndex"):Connect(UpdateResizeCorner))
-            Library:GiveSignal(Float:GetPropertyChangedSignal("Visible"):Connect(UpdateResizeCorner))
-
-            local FloatScale = Float:FindFirstChildOfClass("UIScale")
-            if FloatScale then
-                Library:GiveSignal(FloatScale:GetPropertyChangedSignal("Scale"):Connect(UpdateResizeCorner))
-            end
-
-            Library:MakeResizable(Float, ResizeCorner, ResizeCallback, false)
-            UpdateResizeCorner()
             Float.Destroying:Once(function()
                 if ResizeCorner and ResizeCorner.Parent then
                     ResizeCorner:Destroy()
