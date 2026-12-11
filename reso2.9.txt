@@ -43360,7 +43360,7 @@ Rejoined: %rejoinedPlayer%, %listCount%]],
 		end)
 	end
 
-	fn18("Script loaded in " .. math.round((tick() - getgenv().LoadTime) * 100) / 100 .. " seconds", "Resonance", 71450094482101)
+	fn18("Script loaded in " .. math.round((tick() - getgenv().LoadTime) * 100) / 100 .. " seconds", "Resonance Packets", 71450094482101)
 	getgenv().LoadTime = nil
 
 	return {
@@ -43421,7 +43421,7 @@ env.ResonancePacketsStarting = false
 if not ok then
     if cleanup then pcall(cleanup) end
     env.ResonancePacketsRunning = false
-    warn("Resonance initialization failed: " .. tostring(result))
+    warn("Resonance Packets initialization failed: " .. tostring(result))
     return nil, result
 end
 return result
