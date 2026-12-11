@@ -72,6 +72,11 @@ local ConsoleLogList
 local ConsoleLayout
 local ConsoleClosed = false
 local MaxConsoleLogs = 120
+local ConsolePrintHook
+local ConsoleWarnHook
+local PreviousEnvironmentPrint
+local PreviousEnvironmentWarn
+local RoutedOutputMessages = {}
 
 local function closeConsole()
 	if ConsoleClosed then
@@ -84,6 +89,15 @@ local function closeConsole()
 		end)
 		ConsoleLogConnection = nil
 	end
+	if ConsolePrintHook and rawget(env, "print") == ConsolePrintHook then
+		rawset(env, "print", PreviousEnvironmentPrint)
+	end
+	if ConsoleWarnHook and rawget(env, "warn") == ConsoleWarnHook then
+		rawset(env, "warn", PreviousEnvironmentWarn)
+	end
+	ConsolePrintHook = nil
+	ConsoleWarnHook = nil
+	table.clear(RoutedOutputMessages)
 	if ConsoleGui then
 		pcall(function()
 			ConsoleGui:Destroy()
@@ -139,6 +153,8 @@ local function styleConsoleMessage(message, kind)
 		{"Injection success", ConsoleTheme.Success},
 		{"Injection failed", ConsoleTheme.Error},
 		{"Injecting...", ConsoleTheme.Accent},
+		{"Injecting in ", ConsoleTheme.Accent},
+		{"Console closing in ", ConsoleTheme.Muted},
 		{"Resonance detected", ConsoleTheme.Success},
 		{"Native Packets tab found", ConsoleTheme.Success},
 		{"Overlay active", ConsoleTheme.Accent},
@@ -322,7 +338,16 @@ local function createInjectorConsole()
 
 	local ok, connection = pcall(function()
 		return game:GetService("LogService").MessageOut:Connect(function(message, messageType)
-			addConsoleLog(message, getConsoleMessageKind(messageType))
+			local text = tostring(message or "")
+			if string.find(string.lower(text), "orbit ui loaded successfully", 1, true) then
+				return
+			end
+			local routedAt = RoutedOutputMessages[text]
+			if routedAt and os.clock() - routedAt < 1 then
+				RoutedOutputMessages[text] = nil
+				return
+			end
+			addConsoleLog(text, getConsoleMessageKind(messageType))
 		end)
 	end)
 	if ok then
@@ -330,12 +355,55 @@ local function createInjectorConsole()
 	else
 		addConsoleLog("Could not connect to client LogService.MessageOut.", "warning")
 	end
-	addConsoleLog("Injector console initialized. Capturing client Output.", "success")
 end
 
 local consoleOk, consoleError = pcall(createInjectorConsole)
 if not consoleOk then
 	warn("[Resonance Packets] Console failed: " .. tostring(consoleError))
+end
+
+local OriginalConsolePrint = print
+local OriginalConsoleWarn = warn
+local function stringifyConsoleArguments(...)
+	local parts = {}
+	for index = 1, select("#", ...) do
+		parts[index] = tostring(select(index, ...))
+	end
+	return table.concat(parts, "\t")
+end
+
+local function isFilteredConsoleMessage(message)
+	return string.find(string.lower(tostring(message or "")), "orbit ui loaded successfully", 1, true) ~= nil
+end
+
+local function forwardConsoleMessage(message, kind)
+	if isFilteredConsoleMessage(message) then
+		return false
+	end
+	RoutedOutputMessages[message] = os.clock()
+	addConsoleLog(message, kind)
+	return true
+end
+
+if consoleOk then
+	PreviousEnvironmentPrint = rawget(env, "print")
+	PreviousEnvironmentWarn = rawget(env, "warn")
+	ConsolePrintHook = function(...)
+		local message = stringifyConsoleArguments(...)
+		if not forwardConsoleMessage(message, "info") then
+			return
+		end
+		return OriginalConsolePrint(...)
+	end
+	ConsoleWarnHook = function(...)
+		local message = stringifyConsoleArguments(...)
+		if not forwardConsoleMessage(message, "warning") then
+			return
+		end
+		return OriginalConsoleWarn(...)
+	end
+	rawset(env, "print", ConsolePrintHook)
+	rawset(env, "warn", ConsoleWarnHook)
 end
 
 local function runConsoleCountdown(label, duration)
@@ -494,6 +562,8 @@ local function Notify(text, duration, title)
 			Description = tostring(text),
 			Time = duration or 5,
 			SoundId = 97643101798871,
+			BigIcon = "rbxassetid://79685990879972",
+			IconColor = Color3.new(1, 1, 1),
 			Volume = 1,
 		})
 	end
@@ -652,6 +722,37 @@ local originalPacketSnapshots
 local parkingFrame
 local injectionOverlay
 local overlayRenderConnection
+local previousActiveMainTab
+local previousMainActiveSubTab
+local previousPacketsSubTab
+local tabSelectionCaptured = false
+
+local function restoreTabSelection()
+	if not tabSelectionCaptured then
+		return
+	end
+	if previousActiveMainTab and hostLibrary.ActiveTab ~= previousActiveMainTab
+		and type(previousActiveMainTab.Show) == "function" then
+		pcall(function()
+			previousActiveMainTab:Show()
+		end)
+	end
+	if previousMainActiveSubTab and nativeMainTab
+		and nativeMainTab.ActiveSubTab ~= previousMainActiveSubTab
+		and type(previousMainActiveSubTab.Show) == "function" then
+		pcall(function()
+			previousMainActiveSubTab:Show(true)
+		end)
+	end
+	if previousPacketsSubTab and nativePacketsTabbox
+		and nativePacketsTabbox.ActiveTab ~= previousPacketsSubTab
+		and type(previousPacketsSubTab.Show) == "function" then
+		pcall(function()
+			previousPacketsSubTab:Show()
+		end)
+	end
+	tabSelectionCaptured = false
+end
 
 local function removeInjectionOverlay()
 	if overlayRenderConnection then
@@ -811,17 +912,10 @@ local function injectIntoNativePacketsTab()
 	assert(type(nativePacketsTab.Elements) == "table" and #nativePacketsTab.Elements > 0, "Native Packets tab is empty")
 	print("[Resonance Packets] Native Packets tab found")
 
-	if nativeMainTab and type(nativeMainTab.Show) == "function" then
-		pcall(function()
-			nativeMainTab:Show()
-		end)
-	end
-	if type(nativePacketsTab.Show) == "function" then
-		pcall(function()
-			nativePacketsTab:Show()
-		end)
-	end
-	task.wait(0.12)
+	previousActiveMainTab = hostLibrary.ActiveTab
+	previousMainActiveSubTab = nativeMainTab and nativeMainTab.ActiveSubTab
+	previousPacketsSubTab = nativePacketsTabbox and nativePacketsTabbox.ActiveTab
+	tabSelectionCaptured = true
 
 	local snapshots = {}
 	for index, element in ipairs(nativePacketsTab.Elements) do
@@ -838,8 +932,6 @@ local function injectIntoNativePacketsTab()
 
 	originalPacketElements = nativePacketsTab.Elements
 	originalPacketSnapshots = snapshots
-	createInjectionOverlay(nativePacketsTarget)
-	print("[Resonance Packets] Overlay active; preparing native controls")
 
 	parkingFrame = Instance.new("Frame")
 	parkingFrame.Name = "ResonancePacketsOriginalControls"
@@ -875,6 +967,7 @@ end
 local injectionOk, injectionError = pcall(injectIntoNativePacketsTab)
 if not injectionOk then
 	pcall(restoreNativePacketsTab)
+	pcall(restoreTabSelection)
 	env.ResonancePacketsAddonRunning = false
 	env.ResonancePacketsModule = nil
 	for _, conn in ipairs(connections) do
@@ -1005,12 +1098,14 @@ if not buildOk then
 	table.clear(connections)
 	table.clear(PacketData)
 	pcall(restoreNativePacketsTab)
+	pcall(restoreTabSelection)
 	env.ResonancePacketsModule = nil
 	warn("[Resonance Packets] Injection failed: " .. tostring(buildError))
 	closeConsoleAfter(5)
 	return
 end
 
+restoreTabSelection()
 print("[Resonance Packets] Injection success")
 
 local function fullUnload()
