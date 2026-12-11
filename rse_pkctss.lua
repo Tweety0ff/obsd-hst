@@ -86,13 +86,9 @@ print("[Resonance Packets] Resonance loaded")
 
 env.ResonancePacketsAddonRunning = true
 
-local lib = hostLibrary
-
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local HttpService = game:GetService("HttpService")
-local UserInputService = game:GetService("UserInputService")
 local localPlayer = Players.LocalPlayer
 
 if game.PlaceId ~= 6961824067 then
@@ -146,8 +142,8 @@ local function SizeInMB(str)
 end
 
 local function Notify(text, duration)
-	if lib and lib.Notify then
-		lib:Notify({
+	if hostLibrary and hostLibrary.Notify then
+		hostLibrary:Notify({
 			Title = "Resonance Packets",
 			Description = tostring(text),
 			Time = duration or 5,
