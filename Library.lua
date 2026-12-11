@@ -2598,12 +2598,25 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ((
     local ActiveScale = 1
     local ChangedConnection
 
-    local InputBegan = DragFrame.InputBegan:Connect(function(Input)
+    -- Listen globally and hit-test only the dedicated resize target. This
+    -- keeps resizing reliable even when a parent overlay does not forward InputBegan.
+    local InputBegan = UserInputService.InputBegan:Connect(function(Input)
         if Input.UserInputType ~= Enum.UserInputType.MouseButton1
             and Input.UserInputType ~= Enum.UserInputType.Touch then
             return
         end
-        if not UI.Parent or not UI.Visible then
+        if not UI.Parent or not UI.Visible or not DragFrame.Parent or not DragFrame.Visible then
+            return
+        end
+
+        local Pointer = Vector2.new(Input.Position.X, Input.Position.Y)
+        local FramePosition = DragFrame.AbsolutePosition
+        local FrameSize = DragFrame.AbsoluteSize
+        local Inside = Pointer.X >= FramePosition.X
+            and Pointer.X <= FramePosition.X + FrameSize.X
+            and Pointer.Y >= FramePosition.Y
+            and Pointer.Y <= FramePosition.Y + FrameSize.Y
+        if not Inside then
             return
         end
 
