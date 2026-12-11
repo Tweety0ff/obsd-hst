@@ -11,6 +11,348 @@ if env.ResonancePacketsModule then
 	return
 end
 env.ResonancePacketsModule = true
+
+local ConsoleTheme = {
+	Background = Color3.fromRGB(13, 15, 21),
+	Header = Color3.fromRGB(19, 21, 29),
+	Surface = Color3.fromRGB(17, 19, 27),
+	Border = Color3.fromRGB(43, 47, 61),
+	Text = Color3.fromRGB(231, 234, 243),
+	Muted = Color3.fromRGB(124, 132, 150),
+	Accent = Color3.fromRGB(157, 139, 255),
+	Info = Color3.fromRGB(205, 213, 230),
+	Warning = Color3.fromRGB(244, 194, 109),
+	Error = Color3.fromRGB(255, 116, 128),
+	Success = Color3.fromRGB(132, 218, 174),
+}
+
+local function getConsoleParent()
+	local player = game:GetService("Players").LocalPlayer
+	if typeof(gethui) == "function" then
+		local ok, result = pcall(gethui)
+		if ok and result then
+			return result
+		end
+	end
+	local ok, coreGui = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if ok and coreGui then
+		return coreGui
+	end
+	return player:WaitForChild("PlayerGui")
+end
+
+local function createConsoleObject(className, properties, parent)
+	local object = Instance.new(className)
+	for property, value in pairs(properties or {}) do
+		object[property] = value
+	end
+	object.Parent = parent
+	return object
+end
+
+local function consoleCorner(object, radius)
+	createConsoleObject("UICorner", {CornerRadius = UDim.new(0, radius)}, object)
+end
+
+local function consoleStroke(object, color, transparency)
+	createConsoleObject("UIStroke", {
+		Color = color,
+		Thickness = 1,
+		Transparency = transparency or 0,
+	}, object)
+end
+
+local ConsoleGui
+local ConsoleLogConnection
+local ConsoleLogs = {}
+local ConsoleFollowTail = true
+local ConsoleLogList
+local ConsoleLayout
+local ConsoleClosed = false
+local MaxConsoleLogs = 120
+
+local function closeConsole()
+	if ConsoleClosed then
+		return
+	end
+	ConsoleClosed = true
+	if ConsoleLogConnection then
+		pcall(function()
+			ConsoleLogConnection:Disconnect()
+		end)
+		ConsoleLogConnection = nil
+	end
+	if ConsoleGui then
+		pcall(function()
+			ConsoleGui:Destroy()
+		end)
+		ConsoleGui = nil
+	end
+end
+
+local function closeConsoleAfter(seconds)
+	task.delay(seconds, closeConsole)
+end
+
+local function escapeConsoleText(value)
+	return tostring(value or "")
+		:gsub("&", "&amp;")
+		:gsub("<", "&lt;")
+		:gsub(">", "&gt;")
+end
+
+local function getConsoleColor(kind)
+	if kind == "warning" then
+		return ConsoleTheme.Warning
+	elseif kind == "error" then
+		return ConsoleTheme.Error
+	elseif kind == "success" then
+		return ConsoleTheme.Success
+	elseif kind == "system" then
+		return ConsoleTheme.Accent
+	end
+	return ConsoleTheme.Info
+end
+
+local function colorHex(color)
+	return string.format("#%02X%02X%02X",
+		math.floor(color.R * 255),
+		math.floor(color.G * 255),
+		math.floor(color.B * 255)
+	)
+end
+
+local function getConsoleMessageKind(messageType)
+	if messageType == Enum.MessageType.MessageWarning then
+		return "warning"
+	elseif messageType == Enum.MessageType.MessageError then
+		return "error"
+	end
+	return "info"
+end
+
+local function styleConsoleMessage(message, kind)
+	local baseColor = getConsoleColor(kind)
+	local tokens = {
+		{"Injection success", ConsoleTheme.Success},
+		{"Injection failed", ConsoleTheme.Error},
+		{"Injecting...", ConsoleTheme.Accent},
+		{"Resonance detected", ConsoleTheme.Success},
+		{"Native Packets tab found", ConsoleTheme.Success},
+		{"Overlay active", ConsoleTheme.Accent},
+		{"Building injected controls", ConsoleTheme.Accent},
+		{"Packet Lag Detected", ConsoleTheme.Warning},
+		{"Packet Size Changed", ConsoleTheme.Warning},
+		{"Packet Lag Ended", ConsoleTheme.Muted},
+		{"Unloaded", ConsoleTheme.Muted},
+	}
+	for _, token in ipairs(tokens) do
+		local first, last = string.find(message, token[1], 1, true)
+		if first then
+			return escapeConsoleText(message:sub(1, first - 1))
+				.. '<font color="' .. colorHex(token[2]) .. '">'
+				.. escapeConsoleText(message:sub(first, last))
+				.. "</font>"
+				.. escapeConsoleText(message:sub(last + 1))
+		end
+	end
+	return '<font color="' .. colorHex(baseColor) .. '">'
+		.. escapeConsoleText(message)
+		.. "</font>"
+end
+
+local function addConsoleLog(message, kind)
+	if ConsoleClosed or not ConsoleLogList or not ConsoleLogList.Parent then
+		return
+	end
+	message = tostring(message or "")
+	kind = kind or "info"
+	local label = kind == "warning" and "WARN"
+		or kind == "error" and "ERROR"
+		or kind == "success" and "INFO"
+		or "INFO"
+	local color = getConsoleColor(kind)
+	local row = createConsoleObject("TextLabel", {
+		Name = "LogLine",
+		Size = UDim2.new(1, -2, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		RichText = true,
+		Text = '<font color="' .. colorHex(ConsoleTheme.Muted) .. '">' .. os.date("%H:%M:%S") .. '</font> '
+			.. '<font color="' .. colorHex(color) .. '">[' .. label .. ']</font> '
+			.. styleConsoleMessage(message, kind),
+		TextColor3 = color,
+		TextSize = 10,
+		Font = Enum.Font.Code,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		LayoutOrder = #ConsoleLogs + 1,
+	}, ConsoleLogList)
+	table.insert(ConsoleLogs, row)
+	while #ConsoleLogs > MaxConsoleLogs do
+		local oldest = table.remove(ConsoleLogs, 1)
+		if oldest and oldest.Parent then
+			oldest:Destroy()
+		end
+	end
+	if ConsoleFollowTail then
+		task.defer(function()
+			if ConsoleLogList and ConsoleLogList.Parent then
+				ConsoleLogList.CanvasPosition = Vector2.new(0,
+					math.max(0, ConsoleLogList.AbsoluteCanvasSize.Y - ConsoleLogList.AbsoluteWindowSize.Y))
+			end
+		end)
+	end
+end
+
+local function createInjectorConsole()
+	local gui = createConsoleObject("ScreenGui", {
+		Name = "ResonancePacketsInjectorConsole",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 10000,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	}, getConsoleParent())
+	ConsoleGui = gui
+
+	local main = createConsoleObject("Frame", {
+		Name = "Window",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 16, 0.5, 0),
+		Size = UDim2.fromOffset(356, 284),
+		BackgroundColor3 = ConsoleTheme.Background,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+	}, gui)
+	consoleCorner(main, 15)
+	consoleStroke(main, ConsoleTheme.Border, 0.12)
+
+	local header = createConsoleObject("Frame", {
+		Name = "Header",
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundColor3 = ConsoleTheme.Header,
+		BorderSizePixel = 0,
+	}, main)
+	consoleCorner(header, 15)
+	createConsoleObject("Frame", {
+		Position = UDim2.fromOffset(0, 15),
+		Size = UDim2.new(1, 0, 1, -15),
+		BackgroundColor3 = ConsoleTheme.Header,
+		BorderSizePixel = 0,
+	}, header)
+	createConsoleObject("Frame", {
+		Position = UDim2.new(0, 0, 1, -1),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = ConsoleTheme.Border,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+	}, header)
+
+	local dot = createConsoleObject("Frame", {
+		Position = UDim2.fromOffset(13, 15),
+		Size = UDim2.fromOffset(9, 9),
+		BackgroundColor3 = ConsoleTheme.Success,
+		BorderSizePixel = 0,
+	}, header)
+	consoleCorner(dot, 99)
+	createConsoleObject("TextLabel", {
+		Position = UDim2.fromOffset(29, 0),
+		Size = UDim2.fromOffset(260, 40),
+		BackgroundTransparency = 1,
+		Text = "Resonance Packets  /  Injector",
+		TextColor3 = ConsoleTheme.Text,
+		TextSize = 12,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, header)
+
+	local body = createConsoleObject("Frame", {
+		Position = UDim2.fromOffset(0, 40),
+		Size = UDim2.new(1, 0, 1, -40),
+		BackgroundTransparency = 1,
+	}, main)
+
+	local logList = createConsoleObject("ScrollingFrame", {
+		Name = "LogList",
+		Position = UDim2.fromOffset(11, 8),
+		Size = UDim2.new(1, -22, 1, -16),
+		BackgroundColor3 = ConsoleTheme.Surface,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = ConsoleTheme.Accent,
+		ScrollBarImageTransparency = 0.15,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollingEnabled = true,
+		ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+		Active = true,
+	}, body)
+	ConsoleLogList = logList
+	consoleCorner(logList, 9)
+	consoleStroke(logList, ConsoleTheme.Border, 0.6)
+	createConsoleObject("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 8),
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 6),
+	}, logList)
+	ConsoleLayout = createConsoleObject("UIListLayout", {
+		Padding = UDim.new(0, 5),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, logList)
+
+	logList:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		local maximum = math.max(0, logList.AbsoluteCanvasSize.Y - logList.AbsoluteWindowSize.Y)
+		ConsoleFollowTail = maximum - logList.CanvasPosition.Y <= 18
+	end)
+	ConsoleLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		if ConsoleFollowTail then
+			task.defer(function()
+				if logList.Parent then
+					logList.CanvasPosition = Vector2.new(0,
+						math.max(0, logList.AbsoluteCanvasSize.Y - logList.AbsoluteWindowSize.Y))
+				end
+			end)
+		end
+	end)
+
+	local ok, connection = pcall(function()
+		return game:GetService("LogService").MessageOut:Connect(function(message, messageType)
+			addConsoleLog(message, getConsoleMessageKind(messageType))
+		end)
+	end)
+	if ok then
+		ConsoleLogConnection = connection
+	else
+		addConsoleLog("Could not connect to client LogService.MessageOut.", "warning")
+	end
+	addConsoleLog("Injector console initialized. Capturing client Output.", "success")
+end
+
+local consoleOk, consoleError = pcall(createInjectorConsole)
+if not consoleOk then
+	warn("[Resonance Packets] Console failed: " .. tostring(consoleError))
+end
+print("[Resonance Packets] Injecting...")
+task.wait(1.5)
+
+or _G
+if env.ResonancePacketsModule then
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = "Resonance Packets",
+			Text = "You can't execute the script two times! Unload if you want to restart the script.",
+			Duration = 3,
+			Icon = "rbxassetid://79685990879972",
+		})
+	end)
+	return
+end
+env.ResonancePacketsModule = true
 print("[Resonance Packets] Injecting...")
 
 local function isGuiObject(value)
@@ -76,6 +418,7 @@ if not isResonanceLibrary(hostLibrary) then
 	env.ResonancePacketsAddonRunning = false
 	env.ResonancePacketsModule = nil
 	warn("[Resonance Packets] Injection failed: Resonance not loaded")
+	closeConsoleAfter(5)
 	return
 end
 
@@ -96,6 +439,7 @@ if game.PlaceId ~= 6961824067 then
 	env.ResonancePacketsAddonRunning = false
 	env.ResonancePacketsModule = nil
 	warn("[Resonance Packets] Injection failed: unsupported place")
+	closeConsoleAfter(5)
 	return
 end
 
@@ -540,6 +884,7 @@ if not injectionOk then
 	end
 	table.clear(connections)
 	warn("[Resonance Packets] Injection failed: " .. tostring(injectionError))
+	closeConsoleAfter(5)
 	return
 end
 
@@ -662,6 +1007,7 @@ if not buildOk then
 	pcall(restoreNativePacketsTab)
 	env.ResonancePacketsModule = nil
 	warn("[Resonance Packets] Injection failed: " .. tostring(buildError))
+	closeConsoleAfter(5)
 	return
 end
 
@@ -704,3 +1050,5 @@ if type(hostLibrary.OnUnload) == "function" then
 		hostLibrary:OnUnload(fullUnload)
 	end)
 end
+
+closeConsoleAfter(2)
