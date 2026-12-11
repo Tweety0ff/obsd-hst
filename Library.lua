@@ -2591,7 +2591,7 @@ function Library:MakeDraggable(
     end)
 end
 
-function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: (() -> ())?)
+function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: (() -> ())?, HorizontalOnly: boolean?)
     local Resizing = false
     local StartMouse = Vector2.zero
     local StartSize = Vector2.zero
@@ -2642,7 +2642,10 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ((
         local Delta = (Pointer - StartMouse) / ActiveScale
         local Minimum = Library.MinSize or Vector2.new(320, 220)
         local Width = math.max(Minimum.X, StartSize.X + Delta.X)
-        local Height = math.max(Minimum.Y, StartSize.Y + Delta.Y)
+        local Height = StartSize.Y
+        if not HorizontalOnly then
+            Height = math.max(Minimum.Y, StartSize.Y + Delta.Y)
+        end
 
         UI.Size = UDim2.fromOffset(Width, Height)
         if Callback then
@@ -3204,15 +3207,17 @@ function Library:MakeBoxPopOut(Box: any, Options: {
                 return
             end
 
-            -- Only the bottom-right corner is reserved for resizing, just like
-            -- the original Resonance resize grip. Other edges stay interactive.
+            -- Reserve a small hit area at the middle of the right edge for
+            -- horizontal-only resizing; the rest of the panel remains draggable.
             local ScaleObject = Float:FindFirstChildOfClass("UIScale")
             local Scale = math.max((ScaleObject and ScaleObject.Scale) or Library.DPIScale or 1, 0.001)
             local CornerSize = 22 * Scale
             local LocalPoint = Point - Float.AbsolutePosition
             local FloatSize = Float.AbsoluteSize
+            local ResizeTop = (FloatSize.Y - CornerSize) * 0.5
             if LocalPoint.X >= FloatSize.X - CornerSize
-                and LocalPoint.Y >= FloatSize.Y - CornerSize then
+                and LocalPoint.Y >= ResizeTop
+                and LocalPoint.Y <= ResizeTop + CornerSize then
                 return
             end
         elseif Top ~= nil and not Header:IsDescendantOf(Top) then
@@ -16871,8 +16876,8 @@ function Library:CreatePanel(PanelInfo)
                 end
             end
 
-            -- A single 22x22 resize target lives beside Float (not inside its
-            -- UIListLayout), so it cannot stretch across the panel or cover controls.
+            -- A single transparent 22x22 resize target sits at the right edge,
+            -- outside Float's UIListLayout. This panel is resized horizontally only.
             local ResizeCorner = New("TextButton", {
                 Name = "ResonanceResizeCorner",
                 AnchorPoint = Vector2.zero,
@@ -16900,7 +16905,7 @@ function Library:CreatePanel(PanelInfo)
                 ResizeCorner.Size = UDim2.fromOffset(CornerSize, CornerSize)
                 ResizeCorner.Position = UDim2.fromOffset(
                     FloatPosition.X - LayerPosition.X + FloatSize.X - CornerSize,
-                    FloatPosition.Y - LayerPosition.Y + FloatSize.Y - CornerSize
+                    FloatPosition.Y - LayerPosition.Y + (FloatSize.Y - CornerSize) * 0.5
                 )
                 ResizeCorner.ZIndex = Float.ZIndex + 1
                 ResizeCorner.Visible = Float.Visible
@@ -16916,7 +16921,7 @@ function Library:CreatePanel(PanelInfo)
                 Library:GiveSignal(FloatScale:GetPropertyChangedSignal("Scale"):Connect(UpdateResizeCorner))
             end
 
-            Library:MakeResizable(Float, ResizeCorner, ResizeCallback)
+            Library:MakeResizable(Float, ResizeCorner, ResizeCallback, true)
             UpdateResizeCorner()
             Float.Destroying:Once(function()
                 if ResizeCorner and ResizeCorner.Parent then
