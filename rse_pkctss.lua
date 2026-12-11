@@ -570,8 +570,7 @@ local function Notify(text, duration, title)
 end
 
 local function PacketHandler(player, data, method)
-	if isUnloading or player ~= localPlayer or not Config.PacketLagServer
-		or Config.LocalPacketLagNotified then
+	if isUnloading or player ~= localPlayer or not Config.PacketLagServer then
 		return
 	end
 	if typeof(data) ~= "string" and typeof(data) ~= "number" then
