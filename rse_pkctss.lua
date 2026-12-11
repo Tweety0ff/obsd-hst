@@ -24,7 +24,8 @@ end
 
 local lib = loadFromRepo("Library.lua")
 
--- Resizing is implemented in the extracted panel inside Library.lua.\nlocal lib2 = loadFromRepo("addons/ThemeManager.lua") or env.ObsidianThemeManager
+-- Resizing is implemented in the extracted panel inside Library.lua.
+local lib2 = loadFromRepo("addons/ThemeManager.lua") or env.ObsidianThemeManager
 
 -- polyfill if repo Library is not updated yet
 if type(lib.CreatePanel) ~= "function" then
