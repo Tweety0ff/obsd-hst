@@ -2591,20 +2591,14 @@ function Library:MakeDraggable(
     end)
 end
 
-function Library:MakeResizable(UI: GuiObject, DragFrameOrCallback: any, Callback: (() -> ())?)
-    -- Keep compatibility with the library's original signature:
-    -- MakeResizable(UI, DragFrame, Callback), while allowing MakeResizable(UI, Callback).
-    local ResizeCallback = if typeof(DragFrameOrCallback) == "function" then DragFrameOrCallback else Callback
+function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: (() -> ())?)
     local Resizing = false
     local StartMouse = Vector2.zero
     local StartSize = Vector2.zero
     local ActiveScale = 1
+    local ChangedConnection
 
-    local function StopResize()
-        Resizing = false
-    end
-
-    local InputBegan = UserInputService.InputBegan:Connect(function(Input)
+    local InputBegan = DragFrame.InputBegan:Connect(function(Input)
         if Input.UserInputType ~= Enum.UserInputType.MouseButton1
             and Input.UserInputType ~= Enum.UserInputType.Touch then
             return
@@ -2613,35 +2607,26 @@ function Library:MakeResizable(UI: GuiObject, DragFrameOrCallback: any, Callback
             return
         end
 
-        local Pointer = Vector2.new(Input.Position.X, Input.Position.Y)
-        local AbsolutePosition = UI.AbsolutePosition
-        local AbsoluteSize = UI.AbsoluteSize
-        local LocalPoint = Pointer - AbsolutePosition
-
-        if LocalPoint.X < 0 or LocalPoint.Y < 0
-            or LocalPoint.X > AbsoluteSize.X or LocalPoint.Y > AbsoluteSize.Y then
-            return
-        end
-
         local UIScale = UI:FindFirstChildOfClass("UIScale")
         ActiveScale = math.max((UIScale and UIScale.Scale) or Library.DPIScale or 1, 0.001)
-
-        -- Match Resonance's original 22x22 resize grip in the bottom-right corner.
-        -- The whole sides and the other corners remain normal interactive area.
-        local CornerSize = 22 * ActiveScale
-        if LocalPoint.X < AbsoluteSize.X - CornerSize
-            or LocalPoint.Y < AbsoluteSize.Y - CornerSize then
-            return
-        end
-
-        local TopFloat = GetTopFloatAt(Pointer)
-        if TopFloat and TopFloat ~= UI then
-            return
-        end
-
         Resizing = true
-        StartMouse = Pointer
-        StartSize = AbsoluteSize / ActiveScale
+        StartMouse = Vector2.new(Input.Position.X, Input.Position.Y)
+        StartSize = Vector2.new(UI.Size.X.Offset, UI.Size.Y.Offset)
+
+        if ChangedConnection then
+            ChangedConnection:Disconnect()
+            ChangedConnection = nil
+        end
+        ChangedConnection = Input.Changed:Connect(function()
+            if Input.UserInputState == Enum.UserInputState.End
+                or Input.UserInputState == Enum.UserInputState.Cancel then
+                Resizing = false
+                if ChangedConnection then
+                    ChangedConnection:Disconnect()
+                    ChangedConnection = nil
+                end
+            end
+        end)
     end)
 
     local InputChanged = UserInputService.InputChanged:Connect(function(Input)
@@ -2660,23 +2645,32 @@ function Library:MakeResizable(UI: GuiObject, DragFrameOrCallback: any, Callback
         local Height = math.max(Minimum.Y, StartSize.Y + Delta.Y)
 
         UI.Size = UDim2.fromOffset(Width, Height)
-
-        if ResizeCallback then
-            Library:SafeCallback(ResizeCallback)
+        if Callback then
+            Library:SafeCallback(Callback)
         end
     end)
 
     local InputEnded = UserInputService.InputEnded:Connect(function(Input)
         if Input.UserInputType == Enum.UserInputType.MouseButton1
             or Input.UserInputType == Enum.UserInputType.Touch then
-            StopResize()
+            Resizing = false
+            if ChangedConnection then
+                ChangedConnection:Disconnect()
+                ChangedConnection = nil
+            end
         end
     end)
 
     Library:GiveSignal(InputBegan)
     Library:GiveSignal(InputChanged)
     Library:GiveSignal(InputEnded)
-    UI.Destroying:Once(StopResize)
+    UI.Destroying:Once(function()
+        Resizing = false
+        if ChangedConnection and ChangedConnection.Connected then
+            ChangedConnection:Disconnect()
+            ChangedConnection = nil
+        end
+    end)
 end
 function Library:MakeCover(Holder: GuiObject, Place: string)
     local Pos = Places[Place] or { 0, 0 }
@@ -2919,7 +2913,7 @@ function Library:MakeBoxPopOut(Box: any, Options: {
 
         local MaxZ = Float.ZIndex
         for _, Child in Floats:GetChildren() do
-            if Child:IsA("GuiObject") and Child ~= Float then
+            if Child:IsA("GuiObject") and Child ~= Float and Child.Name ~= "ResonanceResizeCorner" then
                 MaxZ = math.max(MaxZ, Child.ZIndex)
             end
         end
@@ -16877,9 +16871,58 @@ function Library:CreatePanel(PanelInfo)
                 end
             end
 
-            -- Detect and resize from the actual window borders. This deliberately
-            -- avoids child hitboxes because Float is controlled by a UIListLayout.
-            Library:MakeResizable(Float, ResizeCallback)
+            -- A single 22x22 resize target lives beside Float (not inside its
+            -- UIListLayout), so it cannot stretch across the panel or cover controls.
+            local ResizeCorner = New("TextButton", {
+                Name = "ResonanceResizeCorner",
+                AnchorPoint = Vector2.zero,
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                Text = "",
+                AutoButtonColor = false,
+                Active = true,
+                Size = UDim2.fromOffset(22, 22),
+                ZIndex = Float.ZIndex + 1,
+                Parent = Floats,
+            })
+
+            local function UpdateResizeCorner()
+                if not ResizeCorner.Parent or not Float.Parent then
+                    return
+                end
+                local FloatScale = Float:FindFirstChildOfClass("UIScale")
+                local Scale = math.max((FloatScale and FloatScale.Scale) or Library.DPIScale or 1, 0.001)
+                local CornerSize = 22 * Scale
+                local LayerPosition = Floats.AbsolutePosition
+                local FloatPosition = Float.AbsolutePosition
+                local FloatSize = Float.AbsoluteSize
+
+                ResizeCorner.Size = UDim2.fromOffset(CornerSize, CornerSize)
+                ResizeCorner.Position = UDim2.fromOffset(
+                    FloatPosition.X - LayerPosition.X + FloatSize.X - CornerSize,
+                    FloatPosition.Y - LayerPosition.Y + FloatSize.Y - CornerSize
+                )
+                ResizeCorner.ZIndex = Float.ZIndex + 1
+                ResizeCorner.Visible = Float.Visible
+            end
+
+            Library:GiveSignal(Float:GetPropertyChangedSignal("AbsolutePosition"):Connect(UpdateResizeCorner))
+            Library:GiveSignal(Float:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdateResizeCorner))
+            Library:GiveSignal(Float:GetPropertyChangedSignal("ZIndex"):Connect(UpdateResizeCorner))
+            Library:GiveSignal(Float:GetPropertyChangedSignal("Visible"):Connect(UpdateResizeCorner))
+
+            local FloatScale = Float:FindFirstChildOfClass("UIScale")
+            if FloatScale then
+                Library:GiveSignal(FloatScale:GetPropertyChangedSignal("Scale"):Connect(UpdateResizeCorner))
+            end
+
+            Library:MakeResizable(Float, ResizeCorner, ResizeCallback)
+            UpdateResizeCorner()
+            Float.Destroying:Once(function()
+                if ResizeCorner and ResizeCorner.Parent then
+                    ResizeCorner:Destroy()
+                end
+            end)
         end
 
         Panel:SetOpen(true)
