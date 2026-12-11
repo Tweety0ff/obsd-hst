@@ -3074,7 +3074,9 @@ function Library:MakeBoxPopOut(Box: any, Options: {
             Box.PopOutPlaceholder = Placeholder
 
             Float = New("Frame", {
-                Active = true,
+                -- The transparent container must not sink clicks intended for its children.
+                -- Dragging and resizing are handled through UserInputService below.
+                Active = false,
                 AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundTransparency = 1,
                 Position = FloatPosition or UDim2.fromOffset(
