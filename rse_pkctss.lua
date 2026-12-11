@@ -544,7 +544,7 @@ local Panel = lib:CreatePanel({
 	MinSize = Vector2.new(UI_CONFIG.MinimumPanelWidth, UI_CONFIG.MinimumPanelHeight),
 	Position = savedPos or defaultPos,
 	UnlockMouseWhileOpen = true,
-	ShowCustomCursor = true,
+	ShowCustomCursor = false,
 	Icon = 79685990879972,
 })
 
