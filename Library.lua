@@ -3241,6 +3241,17 @@ function Library:MakeBoxPopOut(Box: any, Options: {
             if not Float or Top ~= Float then
                 return
             end
+
+            -- The outer border belongs to the resize handler, not the drag handler.
+            local ScaleObject = Float:FindFirstChildOfClass("UIScale")
+            local Scale = math.max((ScaleObject and ScaleObject.Scale) or Library.DPIScale or 1, 0.001)
+            local Border = math.max(10, 14 * Scale)
+            local LocalPoint = Point - Float.AbsolutePosition
+            local FloatSize = Float.AbsoluteSize
+            if LocalPoint.X <= Border or LocalPoint.X >= FloatSize.X - Border
+                or LocalPoint.Y <= Border or LocalPoint.Y >= FloatSize.Y - Border then
+                return
+            end
         elseif Top ~= nil and not Header:IsDescendantOf(Top) then
             return
         end
