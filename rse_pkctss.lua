@@ -403,22 +403,25 @@ local function ensurePosFolder()
 end
 
 local function loadWindowState()
-	local pos = env.ResonanceWindowPos
-	local size = env.ResonanceWindowSize
-	if typeof(pos) == "UDim2" then
-		return pos, typeof(size) == "Vector2" and size or nil
+	-- Use executor memory when available, but still read the file to fill any
+	-- missing value (for example: position exists in getgenv, size only on disk).
+	local loadedPos = typeof(env.ResonanceWindowPos) == "UDim2" and env.ResonanceWindowPos or nil
+	local loadedSize = typeof(env.ResonanceWindowSize) == "Vector2" and env.ResonanceWindowSize or nil
+
+	if readfile and isfile and isfile(POS_FILE) then
+		local ok, data = pcall(function()
+			return HttpService:JSONDecode(readfile(POS_FILE))
+		end)
+		if ok and typeof(data) == "table" then
+			if not loadedPos and typeof(data.X) == "number" and typeof(data.Y) == "number" then
+				loadedPos = UDim2.new(data.XS or 0, data.X, data.YS or 0, data.Y)
+			end
+			if not loadedSize and typeof(data.W) == "number" and typeof(data.H) == "number" then
+				loadedSize = Vector2.new(data.W, data.H)
+			end
+		end
 	end
-	if not (readfile and isfile and isfile(POS_FILE)) then return nil, nil end
-	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(POS_FILE)) end)
-	if not ok or typeof(data) ~= "table" then return nil, nil end
-	local loadedPos
-	if typeof(data.X) == "number" and typeof(data.Y) == "number" then
-		loadedPos = UDim2.new(data.XS or 0, data.X, data.YS or 0, data.Y)
-	end
-	local loadedSize
-	if typeof(data.W) == "number" and typeof(data.H) == "number" then
-		loadedSize = Vector2.new(data.W, data.H)
-	end
+
 	return loadedPos, loadedSize
 end
 
@@ -568,12 +571,15 @@ PacketsBox:AddInput("CustomPacketPrefix", {
 	end,
 })
 
+local activeFloat = nil
+
 task.defer(function()
 	task.wait(0.05)
 	Panel:Commit(PacketsBox, savedPos or defaultPos)
 
 	local float = Panel.Float
 	if float then
+		activeFloat = float
 		local saveToken = 0
 		local function queueWindowSave()
 			if flag11 then return end
@@ -586,6 +592,7 @@ task.defer(function()
 		end
 		track(float:GetPropertyChangedSignal("Position"):Connect(queueWindowSave))
 		track(float:GetPropertyChangedSignal("Size"):Connect(queueWindowSave))
+		queueWindowSave()
 	end
 end)
 
@@ -593,6 +600,18 @@ local function fullUnload()
 	if flag11 then
 		return
 	end
+
+	-- Flush the final position and size synchronously so an unload immediately
+	-- after resizing cannot cancel the pending debounce save.
+	if activeFloat and activeFloat.Parent then
+		pcall(function()
+			saveWindowState(
+				activeFloat.Position,
+				Vector2.new(activeFloat.Size.X.Offset, activeFloat.Size.Y.Offset)
+			)
+		end)
+	end
+
 	flag11 = true
 	Config.PacketLagServer = false
 	env.ResonanceRunning = false
