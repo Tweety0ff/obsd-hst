@@ -598,6 +598,7 @@ PacketsBox:AddToggle("PacketLagToggle", {
 
 PacketsBox:AddButton({
 	Text = "Send One Packet",
+	Icon = "send",
 	Risky = true,
 	Tooltip = "Only use if you know what you're doing!",
 	Func = function()
