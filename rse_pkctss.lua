@@ -137,7 +137,7 @@ if type(lib.CreatePanel) ~= "function" then
 				lib.MinSize = Panel.MinSize
 				lib.OriginalMinSize = Panel.MinSize
 
-				-- fixed size + edge resize (grab edges like original window)
+				-- Fixed-size popout with invisible resize zones on the actual right/bottom edges.
 				local w = math.max(Panel.MinSize.X, (Size and Size.X.Offset) or 460)
 				local h = math.max(Panel.MinSize.Y, (Size and Size.Y.Offset) or 340)
 				Float.AutomaticSize = Enum.AutomaticSize.None
@@ -146,122 +146,58 @@ if type(lib.CreatePanel) ~= "function" then
 				Float.ClipsDescendants = false
 
 				if Box.Holder then
-					pcall(function()
-						Box.Holder.Size = UDim2.new(1, 0, 1, 0)
-					end)
+					pcall(function() Box.Holder.Size = UDim2.new(1, 0, 1, 0) end)
 				end
 				if Box.BoxHolder then
-					pcall(function()
-						Box.BoxHolder.Size = UDim2.new(1, 0, 1, 0)
-					end)
-				end
-				if Box.Resize then
-					pcall(function()
-						Box:Resize(true)
-					end)
+					pcall(function() Box.BoxHolder.Size = UDim2.new(1, 0, 1, 0) end)
 				end
 
 				local UIS = game:GetService("UserInputService")
-				local EDGE = 8
 				local resizing = false
-				local edges = { R = false, B = false, L = false, T = false }
-				local startMouse, startSize, startPos
-
-				local function hitEdges(mouse)
-					local absPos = Float.AbsolutePosition
-					local absSize = Float.AbsoluteSize
-					local x, y = mouse.X, mouse.Y
-					return {
-						L = x >= absPos.X and x <= absPos.X + EDGE,
-						R = x >= absPos.X + absSize.X - EDGE and x <= absPos.X + absSize.X,
-						T = y >= absPos.Y and y <= absPos.Y + EDGE,
-						B = y >= absPos.Y + absSize.Y - EDGE and y <= absPos.Y + absSize.Y,
-					}
+				local resizeMode, startMouse, startSize
+				local function makeEdge(name, position, edgeSize, mode, cursor)
+					local edge = Instance.new("TextButton")
+					edge.Name = name
+					edge.Position = position
+					edge.Size = edgeSize
+					edge.BackgroundTransparency = 1
+					edge.BorderSizePixel = 0
+					edge.Text = ""
+					edge.AutoButtonColor = false
+					edge.Active = true
+					edge.ZIndex = 200
+					edge.Parent = Float
+					edge.InputBegan:Connect(function(input)
+						if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+						resizing = true
+						resizeMode = mode
+						startMouse = input.Position
+						startSize = Float.AbsoluteSize
+					end)
+					return edge
 				end
-
-				local function overPanel(mouse)
-					local absPos = Float.AbsolutePosition
-					local absSize = Float.AbsoluteSize
-					return mouse.X >= absPos.X - 2
-						and mouse.X <= absPos.X + absSize.X + 2
-						and mouse.Y >= absPos.Y - 2
-						and mouse.Y <= absPos.Y + absSize.Y + 2
-				end
-
-				local function applyResize(mouse)
-					local dx = mouse.X - startMouse.X
-					local dy = mouse.Y - startMouse.Y
-					local nx = startSize.X.Offset
-					local ny = startSize.Y.Offset
-					local px = startPos.X.Offset
-					local py = startPos.Y.Offset
-
-					if edges.R then
-						nx = math.max(Panel.MinSize.X, startSize.X.Offset + dx)
-					end
-					if edges.B then
-						ny = math.max(Panel.MinSize.Y, startSize.Y.Offset + dy)
-					end
-					if edges.L then
-						nx = math.max(Panel.MinSize.X, startSize.X.Offset - dx)
-						px = startPos.X.Offset + (startSize.X.Offset - nx)
-					end
-					if edges.T then
-						ny = math.max(Panel.MinSize.Y, startSize.Y.Offset - dy)
-						py = startPos.Y.Offset + (startSize.Y.Offset - ny)
-					end
-
-					Float.Size = UDim2.new(startSize.X.Scale, nx, startSize.Y.Scale, ny)
-					if edges.L or edges.T then
-						Float.Position = UDim2.new(startPos.X.Scale, px, startPos.Y.Scale, py)
-					end
-					if Box.Holder then
-						pcall(function()
-							Box.Holder.Size = UDim2.new(1, 0, 1, 0)
-						end)
-					end
-					if Box.Resize then
-						pcall(function()
-							Box:Resize(true)
-						end)
-					end
-				end
-
-				lib:GiveSignal(UIS.InputBegan:Connect(function(input, gp)
-					if gp or not Float.Visible then
-						return
-					end
-					if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
-						return
-					end
-					local mouse = input.Position
-					if not overPanel(mouse) then
-						return
-					end
-					local e = hitEdges(mouse)
-					if not (e.L or e.R or e.T or e.B) then
-						return
-					end
-					resizing = true
-					edges = e
-					startMouse = mouse
-					startSize = Float.Size
-					startPos = Float.Position
-				end))
+				-- Grab the window border itself; no detached resize dot/icon.
+				makeEdge("ResizeRightEdge", UDim2.new(1, -7, 0, 8), UDim2.new(0, 7, 1, -16), "X")
+				makeEdge("ResizeBottomEdge", UDim2.new(0, 8, 1, -7), UDim2.new(1, -16, 0, 7), "Y")
+				makeEdge("ResizeCorner", UDim2.new(1, -14, 1, -14), UDim2.fromOffset(14, 14), "Both")
 
 				lib:GiveSignal(UIS.InputEnded:Connect(function(input)
 					if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 						resizing = false
+						resizeMode = nil
 					end
 				end))
-
 				lib:GiveSignal(UIS.InputChanged:Connect(function(input)
-					if not resizing then
-						return
-					end
-					if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-						applyResize(input.Position)
-					end
+					if not resizing or not Float.Visible then return end
+					if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+					local delta = input.Position - startMouse
+					local width, height = startSize.X, startSize.Y
+					if resizeMode == "X" or resizeMode == "Both" then width = math.max(Panel.MinSize.X, startSize.X + delta.X) end
+					if resizeMode == "Y" or resizeMode == "Both" then height = math.max(Panel.MinSize.Y, startSize.Y + delta.Y) end
+					Float.Size = UDim2.fromOffset(width, height)
+					if Box.Holder then pcall(function() Box.Holder.Size = UDim2.new(1, 0, 1, 0) end) end
+					if Box.BoxHolder then pcall(function() Box.BoxHolder.Size = UDim2.new(1, 0, 1, 0) end) end
+					if Box.Resize then pcall(function() Box:Resize(true) end) end
 				end))
 			end
 			Panel:SetOpen(true)
@@ -290,6 +226,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
 local UserInputService = game:GetService("UserInputService")
 local localPlayer = Players.LocalPlayer
+
+if game.PlaceId ~= 6961824067 then
+	env.ResonanceRunning = false
+	env.ResonanceStarting = false
+	return
+end
 
 local flag11 = false
 local connections = {}
@@ -332,17 +274,23 @@ local function FormatPlayer(player)
 end
 
 local function SizeInMB(str)
-	return #tostring(str) / (1024 * 1024)
+	return #tostring(str) / 1000000
 end
 
 local function Notify(text, duration)
 	if lib and lib.Notify then
-		lib:Notify(tostring(text), duration or 5)
+		lib:Notify({
+			Title = "Resonance",
+			Description = tostring(text),
+			Time = duration or 5,
+			SoundId = 97643101798871,
+			Volume = 1,
+		})
 	end
 end
 
 local function PacketHandler(player, data, method)
-	if flag11 or player == localPlayer then
+	if flag11 or player ~= localPlayer then
 		return
 	end
 	if typeof(data) ~= "string" and typeof(data) ~= "number" then
@@ -452,42 +400,45 @@ local function ensurePosFolder()
 	end
 end
 
-local function loadWindowPos()
-	if env.ResonanceWindowPos and typeof(env.ResonanceWindowPos) == "UDim2" then
-		return env.ResonanceWindowPos
+local function loadWindowState()
+	local pos = env.ResonanceWindowPos
+	local size = env.ResonanceWindowSize
+	if typeof(pos) == "UDim2" then
+		return pos, typeof(size) == "Vector2" and size or nil
 	end
-	if not (readfile and isfile and isfile(POS_FILE)) then
-		return nil
+	if not (readfile and isfile and isfile(POS_FILE)) then return nil, nil end
+	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(POS_FILE)) end)
+	if not ok or typeof(data) ~= "table" then return nil, nil end
+	local loadedPos
+	if typeof(data.X) == "number" and typeof(data.Y) == "number" then
+		loadedPos = UDim2.new(data.XS or 0, data.X, data.YS or 0, data.Y)
 	end
-	local ok, data = pcall(function()
-		return HttpService:JSONDecode(readfile(POS_FILE))
-	end)
-	if not ok or typeof(data) ~= "table" or typeof(data.X) ~= "number" or typeof(data.Y) ~= "number" then
-		return nil
+	local loadedSize
+	if typeof(data.W) == "number" and typeof(data.H) == "number" then
+		loadedSize = Vector2.new(data.W, data.H)
 	end
-	return UDim2.new(data.XS or 0, data.X, data.YS or 0, data.Y)
+	return loadedPos, loadedSize
 end
 
-local function saveWindowPos(pos)
-	if typeof(pos) ~= "UDim2" then
-		return
-	end
-	env.ResonanceWindowPos = pos
-	if not writefile then
-		return
-	end
+local function saveWindowState(pos, size)
+	if typeof(pos) == "UDim2" then env.ResonanceWindowPos = pos end
+	if typeof(size) == "Vector2" then env.ResonanceWindowSize = size end
+	if not writefile then return end
 	ensurePosFolder()
 	pcall(function()
-		writefile(POS_FILE, HttpService:JSONEncode({
-			X = pos.X.Offset,
-			Y = pos.Y.Offset,
-			XS = pos.X.Scale,
-			YS = pos.Y.Scale,
-		}))
+		local old = {}
+		if readfile and isfile and isfile(POS_FILE) then
+			local ok, decoded = pcall(function() return HttpService:JSONDecode(readfile(POS_FILE)) end)
+			if ok and typeof(decoded) == "table" then old = decoded end
+		end
+		if typeof(pos) == "UDim2" then
+			old.X, old.Y, old.XS, old.YS = pos.X.Offset, pos.Y.Offset, pos.X.Scale, pos.Y.Scale
+		end
+		if typeof(size) == "Vector2" then old.W, old.H = size.X, size.Y end
+		writefile(POS_FILE, HttpService:JSONEncode(old))
 	end)
 end
-
-local savedPos = loadWindowPos()
+local savedPos, savedSize = loadWindowState()
 local cam = workspace.CurrentCamera
 local defaultPos = UDim2.fromOffset(
 	math.floor(cam.ViewportSize.X * 0.5 - 180),
@@ -514,7 +465,7 @@ local Panel = lib:CreatePanel({
 	Title = "Packets",
 	ToggleKeybind = Enum.KeyCode.N,
 	CornerRadius = 15,
-	Size = UDim2.fromOffset(460, 340),
+	Size = UDim2.fromOffset(savedSize and savedSize.X or 460, savedSize and savedSize.Y or 340),
 	MinSize = Vector2.new(320, 220),
 	Position = savedPos or defaultPos,
 	UnlockMouseWhileOpen = true,
@@ -617,19 +568,17 @@ task.defer(function()
 	local float = Panel.Float
 	if float then
 		local saveToken = 0
-		track(float:GetPropertyChangedSignal("Position"):Connect(function()
-			if flag11 then
-				return
-			end
+		local function queueWindowSave()
+			if flag11 then return end
 			saveToken += 1
 			local token = saveToken
 			task.delay(0.3, function()
-				if flag11 or token ~= saveToken then
-					return
-				end
-				saveWindowPos(float.Position)
+				if flag11 or token ~= saveToken or not float.Parent then return end
+				saveWindowState(float.Position, Vector2.new(float.Size.X.Offset, float.Size.Y.Offset))
 			end)
-		end))
+		end
+		track(float:GetPropertyChangedSignal("Position"):Connect(queueWindowSave))
+		track(float:GetPropertyChangedSignal("Size"):Connect(queueWindowSave))
 	end
 end)
 
