@@ -219,7 +219,6 @@ if type(lib.CreatePanel) ~= "function" then
 				lib.MinSize = Panel.MinSize
 				lib.OriginalMinSize = Panel.MinSize
 
-				-- Fixed-size popout with invisible resize zones on the actual right/bottom edges.
 				local w = math.max(Panel.MinSize.X, (Size and Size.X.Offset) or 460)
 				local h = math.max(Panel.MinSize.Y, (Size and Size.Y.Offset) or 340)
 				Float.AutomaticSize = Enum.AutomaticSize.None
@@ -258,7 +257,6 @@ if type(lib.CreatePanel) ~= "function" then
 					end)
 					return edge
 				end
-				-- Grab the window border itself; no detached resize dot/icon.
 				makeEdge("ResizeRightEdge", UDim2.new(1, -7, 0, 8), UDim2.new(0, 7, 1, -16), "X")
 				makeEdge("ResizeBottomEdge", UDim2.new(0, 8, 1, -7), UDim2.new(1, -16, 0, 7), "Y")
 				makeEdge("ResizeCorner", UDim2.new(1, -14, 1, -14), UDim2.fromOffset(14, 14), "Both")
@@ -461,7 +459,6 @@ end
 
 lib.ForceCheckbox = true
 lib.CornerRadius = 15
-lib.ToggleKeybind = Enum.KeyCode.N
 
 local POS_FOLDER = "ResonancePackets"
 local POS_FILE = POS_FOLDER .. "/window_pos.json"
@@ -778,5 +775,3 @@ env.ResonancePacketsUnload = fullUnload
 lib:OnUnload(function()
 	fullUnload()
 end)
-
-env.ResonancePacketsAddonStarting = false
