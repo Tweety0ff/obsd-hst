@@ -295,6 +295,7 @@ local Library = {
     Registry = {},
     Scales = {},
     ScalesOffset = {},
+    ScalesMultiplier = {},
 
     --// Mouse \\--
     OriginalMouseIconEnabled = UserInputService.MouseIconEnabled,
@@ -1601,7 +1602,8 @@ function Library:SetDPIScale(DPIScale: number)
     Library.MinSize = Library.OriginalMinSize * Library.DPIScale
 
     for _, UIScale in Library.Scales do
-        UIScale.Scale = Library.DPIScale - (tonumber(Library.ScalesOffset[UIScale]) or 0)
+        local BaseScale = Library.DPIScale - (tonumber(Library.ScalesOffset[UIScale]) or 0)
+        UIScale.Scale = BaseScale * (tonumber(Library.ScalesMultiplier[UIScale]) or 1)
     end
 
     for _, Option in Options do
@@ -3067,7 +3069,9 @@ function Library:MakeBoxPopOut(Box: any, Options: {
                 Parent = Float,
             })
             table.insert(Library.Scales, FloatScale)
-            FloatScale.Scale = Library.DPIScale - (tonumber(Library.ScalesOffset[FloatScale]) or 0)
+            Library.ScalesMultiplier[FloatScale] = math.clamp(tonumber(Library.PanelScale) or 1, 0.1, 3)
+            FloatScale.Scale = (Library.DPIScale - (tonumber(Library.ScalesOffset[FloatScale]) or 0))
+                * Library.ScalesMultiplier[FloatScale]
 
             New("UIListLayout", {
                 Padding = UDim.new(0, 6),
@@ -3111,6 +3115,7 @@ function Library:MakeBoxPopOut(Box: any, Options: {
                 table.remove(Library.Scales, ScaleIndex)
             end
 
+            Library.ScalesMultiplier[FloatScale] = nil
             FloatScale = nil
         end
 
@@ -16721,6 +16726,7 @@ function Library:Unload()
 
     table.clear(Library.Scales)
     table.clear(Library.ScalesOffset)
+    table.clear(Library.ScalesMultiplier)
 
     table.clear(Library.Corners)
     table.clear(Library.SpecificCorners)
