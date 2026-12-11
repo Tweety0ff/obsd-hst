@@ -24,7 +24,7 @@ end
 
 local lib = loadFromRepo("Library.lua")
 
--- Replace the library's detached ResizeHandle with hit zones on the window edges.
+-- Resize the extracted Resonance panel by hit-testing its real window borders.
 do
 	local originalMakeResizable = lib.MakeResizable
 	local UIS = game:GetService("UserInputService")
@@ -40,39 +40,43 @@ do
 		local mode = nil
 		local startMouse = nil
 		local startSize = nil
-
 		local minSize = self.MinSize or self.OriginalMinSize or Vector2.new(320, 220)
+		local border = 14
 
-		local function addEdge(name, position, size, resizeMode)
-			local edge = Instance.new("TextButton")
-			edge.Name = name
-			edge.BackgroundTransparency = 1
-			edge.BorderSizePixel = 0
-			edge.Text = ""
-			edge.AutoButtonColor = false
-			edge.Active = true
-			edge.Selectable = false
-			edge.Position = position
-			edge.Size = size
-			edge.ZIndex = 10000
-			edge.Parent = UI
+		self:GiveSignal(UIS.InputBegan:Connect(function(input)
+			if input.UserInputType ~= Enum.UserInputType.MouseButton1
+				and input.UserInputType ~= Enum.UserInputType.Touch then
+				return
+			end
+			if not UI.Parent or not UI.Visible then return end
 
-			self:GiveSignal(edge.InputBegan:Connect(function(input)
-				if input.UserInputType ~= Enum.UserInputType.MouseButton1
-					and input.UserInputType ~= Enum.UserInputType.Touch then
-					return
-				end
-				dragging = true
-				mode = resizeMode
-				startMouse = input.Position
-				startSize = UI.AbsoluteSize
-			end))
-		end
+			local p = input.Position
+			local topLeft = UI.AbsolutePosition
+			local size = UI.AbsoluteSize
+			local right = topLeft.X + size.X
+			local bottom = topLeft.Y + size.Y
 
-		-- The hit areas are the actual right/bottom borders and their corner.
-		addEdge("RightResizeEdge", UDim2.new(1, -6, 0, 6), UDim2.new(0, 6, 1, -12), "X")
-		addEdge("BottomResizeEdge", UDim2.new(0, 6, 1, -6), UDim2.new(1, -12, 0, 6), "Y")
-		addEdge("CornerResizeEdge", UDim2.new(1, -14, 1, -14), UDim2.fromOffset(14, 14), "Both")
+			local inX = p.X >= topLeft.X and p.X <= right
+			local inY = p.Y >= topLeft.Y and p.Y <= bottom
+			if not (inX and inY) then return end
+
+			local onRight = p.X >= right - border
+			local onBottom = p.Y >= bottom - border
+
+			if onRight and onBottom then
+				mode = "Both"
+			elseif onRight and p.Y >= topLeft.Y + border and p.Y <= bottom - border then
+				mode = "X"
+			elseif onBottom and p.X >= topLeft.X + border and p.X <= right - border then
+				mode = "Y"
+			else
+				return
+			end
+
+			dragging = true
+			startMouse = p
+			startSize = size
+		end))
 
 		self:GiveSignal(UIS.InputChanged:Connect(function(input)
 			if not dragging or not UI.Parent or not UI.Visible then return end
@@ -92,9 +96,7 @@ do
 			end
 
 			UI.Size = UDim2.fromOffset(width, height)
-			if Callback then
-				self:SafeCallback(Callback)
-			end
+			if Callback then self:SafeCallback(Callback) end
 		end))
 
 		self:GiveSignal(UIS.InputEnded:Connect(function(input)
@@ -106,7 +108,6 @@ do
 		end))
 	end
 end
-
 local lib2 = loadFromRepo("addons/ThemeManager.lua")
 
 -- polyfill if repo Library is not updated yet
