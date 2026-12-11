@@ -2880,6 +2880,8 @@ function Library:MakeBoxPopOut(Box: any, Options: {
     local PlaceholderHeader
     local Float
     local FloatScale
+    local ResizeHandleSize = Library.ResizeHandleSize or Vector2.new(22, 22)
+    local ResizeHandleScale = math.max(tonumber(Library.ResizeHandleScale) or 1, 0.01)
 
     local HandledChildren: { GuiObject } = {}
     local OriginalParents: { [GuiObject]: Instance? } = {}
