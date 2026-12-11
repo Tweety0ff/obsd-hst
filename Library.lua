@@ -2589,86 +2589,62 @@ function Library:MakeDraggable(
     end)
 end
 
-function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: () -> ()?)
-    local StartPos
-    local FrameSize
-    local Dragging = false
-    local Changed
-    local InputBegan
-    local InputChanged
-
-    InputBegan = DragFrame.InputBegan:Connect(function(Input: InputObject)
-        if not IsClickInput(Input) then
+function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: (() -> ())?)
+    local dragging = false
+    local startMouse = Vector2.zero
+    local startSize = Vector2.zero
+    local changed
+    local inputBegan = DragFrame.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1
+            and input.UserInputType ~= Enum.UserInputType.Touch then
             return
         end
-
-        StartPos = Input.Position
-        FrameSize = UI.Size
-        Dragging = true
-
-        Changed = Input.Changed:Connect(function()
-            if Input.UserInputState ~= Enum.UserInputState.End then
-                return
-            end
-
-            Dragging = false
-            if Changed and Changed.Connected then
-                Changed:Disconnect()
-                Changed = nil
+        if not UI.Visible then return end
+        dragging = true
+        startMouse = Vector2.new(input.Position.X, input.Position.Y)
+        startSize = UI.AbsoluteSize
+        if changed then changed:Disconnect() end
+        changed = input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End
+                or input.UserInputState == Enum.UserInputState.Cancel then
+                dragging = false
+                if changed then changed:Disconnect(); changed = nil end
             end
         end)
     end)
 
-    InputChanged = UserInputService.InputChanged:Connect(function(Input: InputObject)
-        if not UI.Visible or not (ScreenGui and ScreenGui.Parent) then
-            Dragging = false
-            if Changed and Changed.Connected then
-                Changed:Disconnect()
-                Changed = nil
-            end
-
+    local inputChanged = UserInputService.InputChanged:Connect(function(input)
+        if not dragging or not UI.Parent or not UI.Visible then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement
+            and input.UserInputType ~= Enum.UserInputType.Touch then
             return
         end
+        local pointer = Vector2.new(input.Position.X, input.Position.Y)
+        local delta = pointer - startMouse
+        local minimum = Library.MinSize or Vector2.new(320, 220)
+        local width = math.max(minimum.X, startSize.X + delta.X)
+        local height = math.max(minimum.Y, startSize.Y + delta.Y)
+        UI.Size = UDim2.fromOffset(width, height)
+        if Callback then Library:SafeCallback(Callback) end
+    end)
 
-        if Dragging and IsHoverInput(Input) then
-            local Delta = Input.Position - StartPos
-            UI.Size = UDim2.new(
-                FrameSize.X.Scale,
-                math.clamp(FrameSize.X.Offset + Delta.X, Library.MinSize.X, math.huge),
-                FrameSize.Y.Scale,
-                math.clamp(FrameSize.Y.Offset + Delta.Y, Library.MinSize.Y, math.huge)
-            )
-            if Callback then
-                Library:SafeCallback(Callback)
-            end
+    local inputEnded = UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+            if changed then changed:Disconnect(); changed = nil end
         end
     end)
 
-    Library:GiveSignal(InputChanged)
-    Library:GiveSignal(InputBegan)
-
+    Library:GiveSignal(inputBegan)
+    Library:GiveSignal(inputChanged)
+    Library:GiveSignal(inputEnded)
     UI.Destroying:Once(function()
-        if InputChanged and InputChanged.Connected then
-            InputChanged:Disconnect()
+        dragging = false
+        for _, connection in ipairs({inputBegan, inputChanged, inputEnded}) do
+            if connection and connection.Connected then connection:Disconnect() end
         end
-
-        if InputBegan and InputBegan.Connected then
-            InputBegan:Disconnect()
-        end
-
-        if Changed and Changed.Connected then
-            Changed:Disconnect()
-        end
-
-        local IdxChanged = table.find(Library.Signals, InputChanged)
-        if IdxChanged then
-            table.remove(Library.Signals, IdxChanged)
-        end
-
-        local IdxBegan = table.find(Library.Signals, InputBegan)
-        if IdxBegan then
-            table.remove(Library.Signals, IdxBegan)
-        end
+        if changed and changed.Connected then changed:Disconnect() end
     end)
 end
 
@@ -16817,36 +16793,53 @@ function Library:CreatePanel(PanelInfo)
                 Box:Resize(true)
             end
 
-            local ResizeHandle = New("TextButton", {
-                Name = "ResizeHandle",
-                AnchorPoint = Vector2.new(1, 1),
-                BackgroundTransparency = 1,
-                Position = UDim2.fromScale(1, 1),
-                Size = UDim2.fromOffset(22, 22),
-                Text = "",
-                ZIndex = 100,
-                Parent = Float,
-            })
+            local function MakeResizeEdge(Name, Position, EdgeSize)
+                return New("TextButton", {
+                    Name = Name,
+                    Position = Position,
+                    Size = EdgeSize,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Text = "",
+                    AutoButtonColor = false,
+                    Active = true,
+                    ZIndex = 100,
+                    Parent = Float,
+                })
+            end
 
-            New("Frame", {
-                AnchorPoint = Vector2.new(1, 1),
-                Position = UDim2.fromScale(1, 1),
-                Size = UDim2.fromOffset(10, 10),
-                BackgroundColor3 = "FontColor",
-                BackgroundTransparency = 0.5,
-                BorderSizePixel = 0,
-                ZIndex = 101,
-                Parent = ResizeHandle,
-            })
+            -- Transparent hit areas sit directly on the real right and bottom borders.
+            local RightEdge = MakeResizeEdge(
+                "ResizeRightEdge",
+                UDim2.new(1, -8, 0, 8),
+                UDim2.new(0, 8, 1, -16)
+            )
+            local BottomEdge = MakeResizeEdge(
+                "ResizeBottomEdge",
+                UDim2.new(0, 8, 1, -8),
+                UDim2.new(1, -16, 0, 8)
+            )
+            local CornerEdge = MakeResizeEdge(
+                "ResizeCornerEdge",
+                UDim2.new(1, -16, 1, -16),
+                UDim2.fromOffset(16, 16)
+            )
 
-            Library:MakeResizable(Float, ResizeHandle, function()
+            local function ResizeCallback()
                 if Box.Holder then
                     Box.Holder.Size = UDim2.new(1, 0, 1, 0)
+                end
+                if Box.BoxHolder then
+                    Box.BoxHolder.Size = UDim2.new(1, 0, 1, 0)
                 end
                 if Box.Resize then
                     Box:Resize(true)
                 end
-            end)
+            end
+
+            Library:MakeResizable(Float, RightEdge, ResizeCallback)
+            Library:MakeResizable(Float, BottomEdge, ResizeCallback)
+            Library:MakeResizable(Float, CornerEdge, ResizeCallback)
         end
 
         Panel:SetOpen(true)
