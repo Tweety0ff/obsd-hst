@@ -11,7 +11,7 @@ if env.ResonancePacketsModule then
 	return
 end
 env.ResonancePacketsModule = true
-print("[Resonance Packets] Injection started")
+print("[Resonance Packets] Injecting...")
 
 local function isGuiObject(value)
 	return typeof(value) == "Instance" and value:IsA("GuiObject") and value.Parent ~= nil
