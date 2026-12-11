@@ -16913,7 +16913,8 @@ function Library:CreatePanel(PanelInfo)
                 end
                 local FloatScale = Float:FindFirstChildOfClass("UIScale")
                 local Scale = math.max((FloatScale and FloatScale.Scale) or Library.DPIScale or 1, 0.001)
-                local CornerSize = 22 * Scale
+                local CornerWidth = ResizeHandleSize.X * ResizeHandleScale * Scale
+                local CornerHeight = ResizeHandleSize.Y * ResizeHandleScale * Scale
                 local LayerPosition = Floats.AbsolutePosition
                 local FloatPosition = Float.AbsolutePosition
                 local FloatSize = Float.AbsoluteSize
@@ -16921,7 +16922,7 @@ function Library:CreatePanel(PanelInfo)
                 ResizeCorner.Size = UDim2.fromOffset(CornerWidth, CornerHeight)
                 ResizeCorner.Position = UDim2.fromOffset(
                     FloatPosition.X - LayerPosition.X + FloatSize.X - CornerWidth,
-                    FloatPosition.Y - LayerPosition.Y + (FloatSize.Y - CornerSize) * 0.5
+                    FloatPosition.Y - LayerPosition.Y + (FloatSize.Y - CornerHeight) * 0.5
                 )
                 ResizeCorner.ZIndex = Float.ZIndex + 1
                 ResizeCorner.Visible = Float.Visible
