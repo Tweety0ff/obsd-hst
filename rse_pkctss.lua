@@ -29,14 +29,16 @@ local UI_CONFIG = {
 	ResizeHandleWidth = 22,
 	ResizeHandleHeight = 22,
 	ResizeHandleScale = 1,
+	PanelScale = 1, -- 1 = normal size; 0.9 = 10% smaller; 1.1 = 10% larger
 	DefaultPanelWidth = 460,
-	DefaultPanelHeight = 302,
+	DefaultPanelHeight = 298, -- original 340 px reduced by one eighth
 	MinimumPanelWidth = 320,
-	MinimumPanelHeight = 195,
+	MinimumPanelHeight = 193,
 }
 
 lib.ResizeHandleSize = Vector2.new(UI_CONFIG.ResizeHandleWidth, UI_CONFIG.ResizeHandleHeight)
 lib.ResizeHandleScale = UI_CONFIG.ResizeHandleScale
+lib.PanelScale = UI_CONFIG.PanelScale
 
 -- Resizing is implemented in the extracted panel inside Library.lua.
 local lib2 = loadFromRepo("addons/ThemeManager.lua") or env.ObsidianThemeManager
@@ -46,8 +48,8 @@ if type(lib.CreatePanel) ~= "function" then
 	function lib:CreatePanel(PanelInfo)
 		PanelInfo = PanelInfo or {}
 		local Title = PanelInfo.Title or "Panel"
-		local Size = PanelInfo.Size or UDim2.fromOffset(460, 302)
-		local MinSize = PanelInfo.MinSize or Vector2.new(320, 195)
+		local Size = PanelInfo.Size or UDim2.fromOffset(460, 298)
+		local MinSize = PanelInfo.MinSize or Vector2.new(320, 193)
 		local ToggleKey = PanelInfo.ToggleKeybind or Enum.KeyCode.N
 		local CornerRadius = PanelInfo.CornerRadius or 15
 		local Position = PanelInfo.Position
@@ -417,8 +419,8 @@ local function ensurePosFolder()
 end
 
 local function loadWindowState()
-	-- Load the saved position and size, then migrate an existing saved height
-	-- once so older installations also receive the shorter panel.
+	-- Load persisted position and dimensions. If the configured defaults changed,
+	-- apply only those changed dimensions and keep the user's other dimension.
 	local loadedPos = typeof(env.ResonanceWindowPos) == "UDim2" and env.ResonanceWindowPos or nil
 	local loadedSize = typeof(env.ResonanceWindowSize) == "Vector2" and env.ResonanceWindowSize or nil
 	local stateData = nil
@@ -438,24 +440,36 @@ local function loadWindowState()
 		end
 	end
 
-	local heightRevision = (stateData and tonumber(stateData.HeightRevision))
-		or tonumber(env.ResonanceWindowHeightRevision) or 0
-	if heightRevision < 1 then
-		if loadedSize then
-			loadedSize = Vector2.new(loadedSize.X, math.max(UI_CONFIG.MinimumPanelHeight, math.floor(loadedSize.Y * 8 / 9 + 0.5)))
-			env.ResonanceWindowSize = loadedSize
+	local previousDefaultWidth = tonumber(env.ResonanceWindowDefaultWidth)
+		or (stateData and tonumber(stateData.DefaultPanelWidth))
+	local previousDefaultHeight = tonumber(env.ResonanceWindowDefaultHeight)
+		or (stateData and tonumber(stateData.DefaultPanelHeight))
+	local widthChanged = previousDefaultWidth == nil or previousDefaultWidth ~= UI_CONFIG.DefaultPanelWidth
+	local heightChanged = previousDefaultHeight == nil or previousDefaultHeight ~= UI_CONFIG.DefaultPanelHeight
+
+	if widthChanged or heightChanged then
+		local currentSize = loadedSize or Vector2.new(UI_CONFIG.DefaultPanelWidth, UI_CONFIG.DefaultPanelHeight)
+		loadedSize = Vector2.new(
+			widthChanged and UI_CONFIG.DefaultPanelWidth or currentSize.X,
+			heightChanged and UI_CONFIG.DefaultPanelHeight or currentSize.Y
+		)
+		env.ResonanceWindowSize = loadedSize
+	end
+
+	env.ResonanceWindowDefaultWidth = UI_CONFIG.DefaultPanelWidth
+	env.ResonanceWindowDefaultHeight = UI_CONFIG.DefaultPanelHeight
+
+	if stateData and (widthChanged or heightChanged) then
+		stateData.W = loadedSize and loadedSize.X or UI_CONFIG.DefaultPanelWidth
+		stateData.H = loadedSize and loadedSize.Y or UI_CONFIG.DefaultPanelHeight
+		stateData.DefaultPanelWidth = UI_CONFIG.DefaultPanelWidth
+		stateData.DefaultPanelHeight = UI_CONFIG.DefaultPanelHeight
+		if writefile then
+			pcall(function()
+				ensurePosFolder()
+				writefile(POS_FILE, HttpService:JSONEncode(stateData))
+			end)
 		end
-		if stateData then
-			stateData.H = loadedSize and loadedSize.Y or (typeof(stateData.H) == "number" and math.max(UI_CONFIG.MinimumPanelHeight, math.floor(stateData.H * 8 / 9 + 0.5)) or nil)
-			stateData.HeightRevision = 1
-			if writefile then
-				pcall(function()
-					ensurePosFolder()
-					writefile(POS_FILE, HttpService:JSONEncode(stateData))
-				end)
-			end
-		end
-		env.ResonanceWindowHeightRevision = 1
 	end
 
 	return loadedPos, loadedSize
@@ -476,7 +490,10 @@ local function saveWindowState(pos, size)
 			old.X, old.Y, old.XS, old.YS = pos.X.Offset, pos.Y.Offset, pos.X.Scale, pos.Y.Scale
 		end
 		if typeof(size) == "Vector2" then old.W, old.H = size.X, size.Y end
-		old.HeightRevision = tonumber(env.ResonanceWindowHeightRevision) or 1
+		old.DefaultPanelWidth = UI_CONFIG.DefaultPanelWidth
+		old.DefaultPanelHeight = UI_CONFIG.DefaultPanelHeight
+		env.ResonanceWindowDefaultWidth = UI_CONFIG.DefaultPanelWidth
+		env.ResonanceWindowDefaultHeight = UI_CONFIG.DefaultPanelHeight
 		writefile(POS_FILE, HttpService:JSONEncode(old))
 	end)
 end
@@ -484,7 +501,7 @@ local savedPos, savedSize = loadWindowState()
 local cam = workspace.CurrentCamera
 local defaultPos = UDim2.fromOffset(
 	math.floor(cam.ViewportSize.X * 0.5 - 180),
-	math.floor(cam.ViewportSize.Y * 0.5 - 151)
+	math.floor(cam.ViewportSize.Y * 0.5 - 149)
 )
 
 if type(lib2) == "table" then
