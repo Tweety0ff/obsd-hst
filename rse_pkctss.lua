@@ -517,7 +517,6 @@ local PacketData = {}
 
 local Config = {
 	PacketLagServer = false,
-	LocalPacketLagNotified = false,
 	Packets = 0.35,
 	PacketPrefix = "RSC | ",
 	PacketDelay = 0.1,
@@ -583,17 +582,55 @@ local function PacketHandler(player, data, method)
 		return
 	end
 
-	Config.LocalPacketLagNotified = true
 	local methodName = (method == "CGL") and "Silent" or "Normal"
-	Notify(
-		"Player: " .. FormatPlayer(player)
-			.. "\nStatus: Started packet lagging"
-			.. "\nMethod: " .. methodName
-			.. "\nPacket Size: " .. string.format("%.2f", SizeInMB(str)) .. " MB"
-			.. "\nPreview: " .. string.sub(str, 1, 15),
-		7,
-		"Packet Lag Detected"
-	)
+	local state = PacketData[player]
+	if not state then
+		state = {
+			IsLagging = false,
+			LastTime = 0,
+			LastSize = nil,
+			LagCheck = nil,
+		}
+		PacketData[player] = state
+	end
+
+	if not state.IsLagging then
+		state.IsLagging = true
+		Notify(
+			"Player: " .. FormatPlayer(player)
+				.. "\nStatus: Started packet lagging"
+				.. "\nMethod: " .. methodName
+				.. "\nPacket Size: " .. string.format("%.2f", SizeInMB(str)) .. " MB"
+				.. "\nPreview: " .. string.sub(str, 1, 15),
+			7,
+			"Packet Lag Detected"
+		)
+	end
+
+	state.LastTime = os.clock()
+	state.LastSize = #str
+	if state.LagCheck then
+		pcall(task.cancel, state.LagCheck)
+	end
+	state.LagCheck = task.delay(8, function()
+		if isUnloading or PacketData[player] ~= state or not state.IsLagging then
+			return
+		end
+		if os.clock() - state.LastTime < 8 then
+			return
+		end
+
+		state.IsLagging = false
+		state.LagCheck = nil
+		state.LastSize = nil
+		Notify(
+			"Player: " .. FormatPlayer(player)
+				.. "\nStatus: Stopped packet lagging"
+				.. "\nMethod: " .. methodName,
+			7,
+			"Packet Lag Ended"
+		)
+	end)
 end
 
 if PacketRemote then
@@ -949,7 +986,6 @@ PacketsBox:AddToggle("RP_PacketLagToggle", {
 	Tooltip = "Only use if you know what you're doing!",
 	Callback = function(enabled)
 		Config.PacketLagServer = enabled
-		Config.LocalPacketLagNotified = false
 
 		if not enabled or not PacketRemote then
 			return
