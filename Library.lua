@@ -1241,10 +1241,12 @@ local function GetPopOutBodyMaxHeight(Box: any, Reserved: number): number
         return math.huge
     end
 
-    local Gap = 12 * Library.DPIScale
+    local ScaleObject = Float:FindFirstChildOfClass("UIScale")
+    local Scale = math.max((ScaleObject and ScaleObject.Scale) or Library.DPIScale or 1, 0.001)
+    local Gap = 12 * Scale
     local MaxBottom = ScreenGui.AbsolutePosition.Y + ScreenGui.AbsoluteSize.Y - Gap
     local Available = math.min(MaxBottom - Float.AbsolutePosition.Y, ScreenGui.AbsoluteSize.Y * 0.9)
-    local ScreenMax = math.max(0, Available / Library.DPIScale - Reserved)
+    local ScreenMax = math.max(0, Available / Scale - Reserved)
 
     local CustomMax = Box.PopOutMaxHeight
     if typeof(CustomMax) == "number" then
@@ -13957,19 +13959,37 @@ function Library:CreateWindow(WindowInfo)
                 local CanAnimate = not Instant and Groupbox.LaidOut and (Groupbox.PoppedOut or IsTabShown(Tab))
                 Groupbox.LaidOut = true
 
-                local TopSize = (GroupboxTop.AbsoluteSize.Y / Library.DPIScale)
-                local ContentSize = (GroupboxList.AbsoluteContentSize.Y / Library.DPIScale) + 14
+                local LayoutScale = Library.DPIScale
+                if Groupbox.PoppedOut and Groupbox.PopOutFloat then
+                    local FloatScale = Groupbox.PopOutFloat:FindFirstChildOfClass("UIScale")
+                    LayoutScale = math.max((FloatScale and FloatScale.Scale) or LayoutScale or 1, 0.001)
+                end
+
+                local TopSize = (GroupboxTop.AbsoluteSize.Y / LayoutScale)
+                local ContentSize = (GroupboxList.AbsoluteContentSize.Y / LayoutScale) + 14
                 local ContainerSize = ContentSize
                 if Groupbox.PoppedOut then
                     local MaximumBody = GetPopOutBodyMaxHeight(Groupbox, TopSize + 1)
                     if Groupbox.PopOutFillHeight and Groupbox.PopOutFloat then
-                        local FloatScale = Groupbox.PopOutFloat:FindFirstChildOfClass("UIScale")
-                        local Scale = math.max((FloatScale and FloatScale.Scale) or Library.DPIScale or 1, 0.001)
+                        local Float = Groupbox.PopOutFloat
                         local AvailableBody = math.max(
                             0,
-                            Groupbox.PopOutFloat.AbsoluteSize.Y / Scale - TopSize - 1
+                            Float.AbsoluteSize.Y / LayoutScale - TopSize - 1
                         )
                         ContainerSize = math.min(MaximumBody, AvailableBody)
+
+                        -- Keep the transparent outer Float exactly the same height as
+                        -- its visible Groupbox. Otherwise its unused bottom area catches
+                        -- input and makes the resize edge appear below the visible panel.
+                        local FittedHeight = TopSize + 1 + ContainerSize
+                        if Float.Size.Y.Scale ~= 0 or math.abs(Float.Size.Y.Offset - FittedHeight) > 0.5 then
+                            Float.Size = UDim2.new(
+                                Float.Size.X.Scale,
+                                Float.Size.X.Offset,
+                                0,
+                                FittedHeight
+                            )
+                        end
                     else
                         ContainerSize = math.min(ContainerSize, MaximumBody)
                     end
