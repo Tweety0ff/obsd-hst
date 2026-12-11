@@ -1,5 +1,6 @@
 local env = getgenv and getgenv() or _G
-local wasPacketsRunning = env.ResonancePacketsRunning == true
+local wasAddonRunning = env.ResonancePacketsAddonRunning == true
+local hostWasRunning = env.ResonancePacketsRunning == true
 
 local function isGuiObject(value)
 	return typeof(value) == "Instance" and value:IsA("GuiObject") and value.Parent ~= nil
@@ -42,36 +43,46 @@ local function isResonanceLibrary(library)
 		and getResonanceMain(library) ~= nil
 end
 
--- Preserve the base Resonance Library before this add-on loads its own Library.lua.
+-- Preserve the host library before unloading the previous add-on instance.
 local hostLibrary = env.ResonancePacketsHostLibrary
 if not isResonanceLibrary(hostLibrary) then
 	hostLibrary = nil
-	-- On a first launch env.Library still points to the host library.
-	-- On re-execute, use the saved host reference rather than the add-on's Library.
-	if not wasPacketsRunning and isResonanceLibrary(env.Library) then
+	if not wasAddonRunning and isResonanceLibrary(env.Library) then
 		hostLibrary = env.Library
 	end
 end
 
--- Stop only the previous add-on instance. Never unload or reset base Resonance.
+-- This unload handler belongs to the add-on, not to the base Reso script.
 local previousUnload = env.ResonancePacketsUnload
 if previousUnload then
 	pcall(previousUnload)
 end
 env.ResonancePacketsUnload = nil
-env.ResonancePacketsRunning = false
-env.ResonancePacketsStarting = false
 
--- Wait at most 1.5 seconds for the base Resonance library to become available.
+-- Older add-on builds overwrote the host's running flag while unloading.
+if hostWasRunning then
+	env.ResonancePacketsRunning = true
+end
+
+env.ResonancePacketsAddonRunning = false
+env.ResonancePacketsAddonStarting = true
+
+-- Reso 2.9 sets ResonancePacketsRunning when its main script starts.
+-- Wait up to 1.5 seconds for that flag and the host UI library.
 local detectionDeadline = os.clock() + 1.5
-while not isResonanceLibrary(hostLibrary) and os.clock() < detectionDeadline do
-	if not wasPacketsRunning and isResonanceLibrary(env.Library) then
+while (env.ResonancePacketsRunning ~= true or not isResonanceLibrary(hostLibrary))
+	and os.clock() < detectionDeadline do
+	if not isResonanceLibrary(hostLibrary)
+		and not wasAddonRunning
+		and isResonanceLibrary(env.Library) then
 		hostLibrary = env.Library
 	end
 	task.wait(0.05)
 end
 
-if not isResonanceLibrary(hostLibrary) then
+if env.ResonancePacketsRunning ~= true or not isResonanceLibrary(hostLibrary) then
+	env.ResonancePacketsAddonRunning = false
+	env.ResonancePacketsAddonStarting = false
 	warn("[Resonance Packets] Resonance not loaded")
 	return
 end
@@ -82,8 +93,7 @@ env.ResonancePacketsHostLibrary = hostLibrary
 env.ResonancePacketsHostGui = hostGui
 print("[Resonance Packets] Resonance loaded")
 
-env.ResonancePacketsRunning = true
-env.ResonancePacketsStarting = true
+env.ResonancePacketsAddonRunning = true
 
 local repo = "https://raw.githubusercontent.com/Tweety0ff/obsd-hst/main/"
 
@@ -322,8 +332,8 @@ local UserInputService = game:GetService("UserInputService")
 local localPlayer = Players.LocalPlayer
 
 if game.PlaceId ~= 6961824067 then
-	env.ResonancePacketsRunning = false
-	env.ResonancePacketsStarting = false
+	env.ResonancePacketsAddonRunning = false
+	env.ResonancePacketsAddonStarting = false
 	return
 end
 
@@ -649,7 +659,7 @@ PacketsBox:AddToggle("PacketLagToggle", {
 			return
 		end
 		task.spawn(function()
-			while Config.PacketLagServer and not isUnloading and env.ResonancePacketsRunning do
+			while Config.PacketLagServer and not isUnloading and env.ResonancePacketsAddonRunning do
 				local n = #Config.PacketPrefix
 				PacketRemote:FireServer(Config.PacketPrefix .. string.rep("0", math.floor(Config.Packets * 1000000) - n))
 				task.wait(Config.PacketDelay)
@@ -788,7 +798,7 @@ local function fullUnload()
 
 	isUnloading = true
 	Config.PacketLagServer = false
-	env.ResonancePacketsRunning = false
+	env.ResonancePacketsAddonRunning = false
 
 	for _, conn in ipairs(connections) do
 		pcall(function()
@@ -813,4 +823,4 @@ lib:OnUnload(function()
 	fullUnload()
 end)
 
-env.ResonancePacketsStarting = false
+env.ResonancePacketsAddonStarting = false
