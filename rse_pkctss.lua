@@ -1,17 +1,22 @@
 local env = getgenv and getgenv() or _G
+local LegacyPrefix = "Reso" .. "nance"
 
-if env.ResonanceUnload then
-	pcall(env.ResonanceUnload)
-	env.ResonanceUnload = nil
+-- Stop any previous instance, including builds that used the old environment keys.
+local previousUnload = env.ResonancePacketsUnload or env[LegacyPrefix .. "Unload"]
+if previousUnload then
+	pcall(previousUnload)
+	env.ResonancePacketsUnload = nil
+	env[LegacyPrefix .. "Unload"] = nil
 end
 
-if env.ResonanceRunning then
-	env.ResonanceRunning = false
+if env.ResonancePacketsRunning or env[LegacyPrefix .. "Running"] then
+	env.ResonancePacketsRunning = false
+	env[LegacyPrefix .. "Running"] = false
 	task.wait(0.15)
 end
 
-env.ResonanceRunning = true
-env.ResonanceStarting = true
+env.ResonancePacketsRunning = true
+env.ResonancePacketsStarting = true
 
 local repo = "https://raw.githubusercontent.com/Tweety0ff/obsd-hst/main/"
 
@@ -29,6 +34,7 @@ local UI_CONFIG = {
 	ResizeHandleWidth = 22,
 	ResizeHandleHeight = 22,
 	ResizeHandleScale = 1,
+	Scalable = false, -- set true to enable resizing from the bottom-right corner
 	PanelScale = 1, -- 1 = normal size; 0.9 = 10% smaller; 1.1 = 10% larger
 	DefaultPanelWidth = 335,
 	DefaultPanelHeight = 208, -- original 340 px reduced by one eighth
@@ -38,6 +44,7 @@ local UI_CONFIG = {
 
 lib.ResizeHandleSize = Vector2.new(UI_CONFIG.ResizeHandleWidth, UI_CONFIG.ResizeHandleHeight)
 lib.ResizeHandleScale = UI_CONFIG.ResizeHandleScale
+lib.Scalable = UI_CONFIG.Scalable
 lib.PanelScale = UI_CONFIG.PanelScale
 
 -- Resizing is implemented in the extracted panel inside Library.lua.
@@ -246,8 +253,8 @@ local UserInputService = game:GetService("UserInputService")
 local localPlayer = Players.LocalPlayer
 
 if game.PlaceId ~= 6961824067 then
-	env.ResonanceRunning = false
-	env.ResonanceStarting = false
+	env.ResonancePacketsRunning = false
+	env.ResonancePacketsStarting = false
 	return
 end
 
@@ -298,7 +305,7 @@ end
 local function Notify(text, duration)
 	if lib and lib.Notify then
 		lib:Notify({
-			Title = "Resonance",
+			Title = "Resonance Packets",
 			Description = tostring(text),
 			Time = duration or 5,
 			SoundId = 97643101798871,
@@ -421,8 +428,10 @@ end
 local function loadWindowState()
 	-- Load persisted position and dimensions. If the configured defaults changed,
 	-- apply only those changed dimensions and keep the user's other dimension.
-	local loadedPos = typeof(env.ResonanceWindowPos) == "UDim2" and env.ResonanceWindowPos or nil
-	local loadedSize = typeof(env.ResonanceWindowSize) == "Vector2" and env.ResonanceWindowSize or nil
+	local loadedPos = typeof(env.ResonancePacketsWindowPos) == "UDim2" and env.ResonancePacketsWindowPos
+		or (typeof(env[LegacyPrefix .. "WindowPos"]) == "UDim2" and env[LegacyPrefix .. "WindowPos"] or nil)
+	local loadedSize = typeof(env.ResonancePacketsWindowSize) == "Vector2" and env.ResonancePacketsWindowSize
+		or (typeof(env[LegacyPrefix .. "WindowSize"]) == "Vector2" and env[LegacyPrefix .. "WindowSize"] or nil)
 	local stateData = nil
 
 	if readfile and isfile and isfile(POS_FILE) then
@@ -440,9 +449,11 @@ local function loadWindowState()
 		end
 	end
 
-	local previousDefaultWidth = tonumber(env.ResonanceWindowDefaultWidth)
+	local previousDefaultWidth = tonumber(env.ResonancePacketsWindowDefaultWidth)
+		or tonumber(env[LegacyPrefix .. "WindowDefaultWidth"])
 		or (stateData and tonumber(stateData.DefaultPanelWidth))
-	local previousDefaultHeight = tonumber(env.ResonanceWindowDefaultHeight)
+	local previousDefaultHeight = tonumber(env.ResonancePacketsWindowDefaultHeight)
+		or tonumber(env[LegacyPrefix .. "WindowDefaultHeight"])
 		or (stateData and tonumber(stateData.DefaultPanelHeight))
 	local widthChanged = previousDefaultWidth == nil or previousDefaultWidth ~= UI_CONFIG.DefaultPanelWidth
 	local heightChanged = previousDefaultHeight == nil or previousDefaultHeight ~= UI_CONFIG.DefaultPanelHeight
@@ -453,11 +464,11 @@ local function loadWindowState()
 			widthChanged and UI_CONFIG.DefaultPanelWidth or currentSize.X,
 			heightChanged and UI_CONFIG.DefaultPanelHeight or currentSize.Y
 		)
-		env.ResonanceWindowSize = loadedSize
+		env.ResonancePacketsWindowSize = loadedSize
 	end
 
-	env.ResonanceWindowDefaultWidth = UI_CONFIG.DefaultPanelWidth
-	env.ResonanceWindowDefaultHeight = UI_CONFIG.DefaultPanelHeight
+	env.ResonancePacketsWindowDefaultWidth = UI_CONFIG.DefaultPanelWidth
+	env.ResonancePacketsWindowDefaultHeight = UI_CONFIG.DefaultPanelHeight
 
 	if stateData and (widthChanged or heightChanged) then
 		stateData.W = loadedSize and loadedSize.X or UI_CONFIG.DefaultPanelWidth
@@ -476,8 +487,8 @@ local function loadWindowState()
 end
 
 local function saveWindowState(pos, size)
-	if typeof(pos) == "UDim2" then env.ResonanceWindowPos = pos end
-	if typeof(size) == "Vector2" then env.ResonanceWindowSize = size end
+	if typeof(pos) == "UDim2" then env.ResonancePacketsWindowPos = pos end
+	if typeof(size) == "Vector2" then env.ResonancePacketsWindowSize = size end
 	if not writefile then return end
 	ensurePosFolder()
 	pcall(function()
@@ -492,8 +503,8 @@ local function saveWindowState(pos, size)
 		if typeof(size) == "Vector2" then old.W, old.H = size.X, size.Y end
 		old.DefaultPanelWidth = UI_CONFIG.DefaultPanelWidth
 		old.DefaultPanelHeight = UI_CONFIG.DefaultPanelHeight
-		env.ResonanceWindowDefaultWidth = UI_CONFIG.DefaultPanelWidth
-		env.ResonanceWindowDefaultHeight = UI_CONFIG.DefaultPanelHeight
+		env.ResonancePacketsWindowDefaultWidth = UI_CONFIG.DefaultPanelWidth
+		env.ResonancePacketsWindowDefaultHeight = UI_CONFIG.DefaultPanelHeight
 		writefile(POS_FILE, HttpService:JSONEncode(old))
 	end)
 end
@@ -519,10 +530,10 @@ if type(lib2) == "table" then
 		lib2:ApplyTheme("Catppuccin")
 	end)
 	if not themeOk then
-		warn("[Resonance] ThemeManager setup skipped: " .. tostring(themeErr))
+		warn("[Resonance Packets] ThemeManager setup skipped: " .. tostring(themeErr))
 	end
 else
-	warn("[Resonance] ThemeManager did not return a module; continuing with library defaults.")
+	warn("[Resonance Packets] ThemeManager did not return a module; continuing with library defaults.")
 end
 
 local Panel = lib:CreatePanel({
@@ -569,7 +580,7 @@ PacketsBox:AddToggle("PacketLagToggle", {
 			return
 		end
 		task.spawn(function()
-			while Config.PacketLagServer and not isUnloading and env.ResonanceRunning do
+			while Config.PacketLagServer and not isUnloading and env.ResonancePacketsRunning do
 				local n = #Config.PacketPrefix
 				PacketRemote:FireServer(Config.PacketPrefix .. string.rep("0", math.floor(Config.Packets * 1000000) - n))
 				task.wait(Config.PacketDelay)
@@ -680,7 +691,7 @@ local function fullUnload()
 
 	isUnloading = true
 	Config.PacketLagServer = false
-	env.ResonanceRunning = false
+	env.ResonancePacketsRunning = false
 
 	for _, conn in ipairs(connections) do
 		pcall(function()
@@ -691,22 +702,18 @@ local function fullUnload()
 	table.clear(PacketData)
 
 	pcall(function()
-		UserInputService.MouseIconEnabled = true
-	end)
-
-	pcall(function()
 		if lib and lib.Unload then
 			lib:Unload()
 		end
 	end)
 
-	env.ResonanceUnload = nil
+	env.ResonancePacketsUnload = nil
 end
 
-env.ResonanceUnload = fullUnload
+env.ResonancePacketsUnload = fullUnload
 
 lib:OnUnload(function()
 	fullUnload()
 end)
 
-env.ResonanceStarting = false
+env.ResonancePacketsStarting = false
