@@ -3220,18 +3220,15 @@ function Library:MakeBoxPopOut(Box: any, Options: {
                 return
             end
 
-            -- Reserve a small hit area at the middle of the right edge for
-            -- horizontal-only resizing; the rest of the panel remains draggable.
+            -- Keep the bottom-right resize handle clear of the drag handler.
             local ScaleObject = Float:FindFirstChildOfClass("UIScale")
             local Scale = math.max((ScaleObject and ScaleObject.Scale) or Library.DPIScale or 1, 0.001)
-            local CornerWidth = ResizeHandleSize.X * ResizeHandleScale * Scale
-                local CornerHeight = ResizeHandleSize.Y * ResizeHandleScale * Scale
+            local HandleWidth = ResizeHandleSize.X * ResizeHandleScale * Scale
+            local HandleHeight = ResizeHandleSize.Y * ResizeHandleScale * Scale
             local LocalPoint = Point - Float.AbsolutePosition
             local FloatSize = Float.AbsoluteSize
-            local ResizeTop = (FloatSize.Y - CornerHeight) * 0.5
-            if LocalPoint.X >= FloatSize.X - CornerSize
-                and LocalPoint.Y >= ResizeTop
-                and LocalPoint.Y <= ResizeTop + CornerSize then
+            if LocalPoint.X >= FloatSize.X - HandleWidth
+                and LocalPoint.Y >= FloatSize.Y - HandleHeight then
                 return
             end
         elseif Top ~= nil and not Header:IsDescendantOf(Top) then
@@ -16922,7 +16919,7 @@ function Library:CreatePanel(PanelInfo)
                 ResizeCorner.Size = UDim2.fromOffset(CornerWidth, CornerHeight)
                 ResizeCorner.Position = UDim2.fromOffset(
                     FloatPosition.X - LayerPosition.X + FloatSize.X - CornerWidth,
-                    FloatPosition.Y - LayerPosition.Y + (FloatSize.Y - CornerHeight) * 0.5
+                    FloatPosition.Y - LayerPosition.Y + FloatSize.Y - CornerHeight
                 )
                 ResizeCorner.ZIndex = Float.ZIndex + 1
                 ResizeCorner.Visible = Float.Visible
@@ -16938,7 +16935,7 @@ function Library:CreatePanel(PanelInfo)
                 Library:GiveSignal(FloatScale:GetPropertyChangedSignal("Scale"):Connect(UpdateResizeCorner))
             end
 
-            Library:MakeResizable(Float, ResizeCorner, ResizeCallback, true)
+            Library:MakeResizable(Float, ResizeCorner, ResizeCallback, false)
             UpdateResizeCorner()
             Float.Destroying:Once(function()
                 if ResizeCorner and ResizeCorner.Parent then
