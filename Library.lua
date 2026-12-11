@@ -13980,18 +13980,8 @@ function Library:CreateWindow(WindowInfo)
                         )
                         ContainerSize = math.min(MaximumBody, AvailableBody)
 
-                        -- Keep the transparent outer Float exactly the same height as
-                        -- its visible Groupbox. Otherwise its unused bottom area catches
-                        -- input and makes the resize edge appear below the visible panel.
-                        local FittedHeight = TopSize + 1 + ContainerSize
-                        if Float.Size.Y.Scale ~= 0 or math.abs(Float.Size.Y.Offset - FittedHeight) > 0.5 then
-                            Float.Size = UDim2.new(
-                                Float.Size.X.Scale,
-                                Float.Size.X.Offset,
-                                0,
-                                FittedHeight
-                            )
-                        end
+                        -- Keep the user-controlled outer window size unchanged.
+                        -- Only the visible groupbox body is fitted to the available area.
                     else
                         ContainerSize = math.min(ContainerSize, MaximumBody)
                     end
@@ -14002,6 +13992,9 @@ function Library:CreateWindow(WindowInfo)
                 local NeedsScroll = ContentSize > ContainerSize + 1
                 GroupboxContainer.CanvasSize = UDim2.fromOffset(0, if NeedsScroll then ContentSize else 0)
                 GroupboxContainer.ScrollingEnabled = NeedsScroll
+                -- A non-scrollable transparent ScrollingFrame must not act as an
+                -- invisible input surface over the controls / free space below them.
+                GroupboxContainer.Active = NeedsScroll
 
                 local TargetSize = UDim2.new(1, 0, 0, if Groupbox.Collapsed then TopSize else (TopSize + 1 + ContainerSize))
                 GroupboxContainer.Size = UDim2.new(1, 0, 0, ContainerSize)
