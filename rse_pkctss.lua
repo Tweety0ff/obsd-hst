@@ -1,5 +1,8 @@
 local env = getgenv and getgenv() or _G
-local wasAddonRunning = env.ResonancePacketsAddonRunning == true
+if env.ResonancePacketsModule then
+	return
+end
+env.ResonancePacketsModule = true
 
 local function isGuiObject(value)
 	return typeof(value) == "Instance" and value:IsA("GuiObject") and value.Parent ~= nil
@@ -42,33 +45,19 @@ local function isResonanceLibrary(library)
 		and getResonanceMain(library) ~= nil
 end
 
--- Preserve the host library before unloading the previous add-on instance.
 local hostLibrary = env.ResonancePacketsHostLibrary
 if not isResonanceLibrary(hostLibrary) then
 	hostLibrary = nil
-	if not wasAddonRunning and isResonanceLibrary(env.Library) then
+	if isResonanceLibrary(env.Library) then
 		hostLibrary = env.Library
 	end
 end
 
--- This unload handler belongs to the add-on, not to the base Reso script.
-local previousUnload = env.ResonancePacketsUnload
-if previousUnload then
-	pcall(previousUnload)
-end
-env.ResonancePacketsUnload = nil
-
 env.ResonancePacketsAddonRunning = false
-env.ResonancePacketsAddonStarting = true
 
--- Detect the host Reso by its live ScreenGui and main window, not by a
--- running flag that may be absent or belong to a different script version.
--- Wait up to 1.5 seconds for the host UI library to appear.
 local detectionDeadline = os.clock() + 1.5
 while not isResonanceLibrary(hostLibrary) and os.clock() < detectionDeadline do
-	if not isResonanceLibrary(hostLibrary)
-		and not wasAddonRunning
-		and isResonanceLibrary(env.Library) then
+	if not isResonanceLibrary(hostLibrary) and isResonanceLibrary(env.Library) then
 		hostLibrary = env.Library
 	end
 	task.wait(0.05)
@@ -76,7 +65,7 @@ end
 
 if not isResonanceLibrary(hostLibrary) then
 	env.ResonancePacketsAddonRunning = false
-	env.ResonancePacketsAddonStarting = false
+	env.ResonancePacketsModule = nil
 	warn("[Resonance Packets] Resonance not loaded")
 	return
 end
@@ -102,15 +91,14 @@ local lib = loadFromRepo("Library.lua")
 env.ResonancePacketsLibrary = lib
 env.ResonancePacketsScreenGui = lib.ScreenGui
 
--- Edit these values to customize the panel and its resize hitbox.
 local UI_CONFIG = {
 	ResizeHandleWidth = 22,
 	ResizeHandleHeight = 22,
 	ResizeHandleScale = 1,
-	Scalable = false, -- set true to enable resizing from the bottom-right corner
-	PanelScale = 1, -- 1 = normal size; 0.9 = 10% smaller; 1.1 = 10% larger
+	Scalable = false,
+	PanelScale = 1,
 	DefaultPanelWidth = 335,
-	DefaultPanelHeight = 208, -- original 340 px reduced by one eighth
+	DefaultPanelHeight = 208
 	MinimumPanelWidth = 320,
 	MinimumPanelHeight = 193,
 }
@@ -120,17 +108,14 @@ lib.ResizeHandleScale = UI_CONFIG.ResizeHandleScale
 lib.Scalable = UI_CONFIG.Scalable
 lib.PanelScale = UI_CONFIG.PanelScale
 
--- Resizing is implemented in the extracted panel inside Library.lua.
 local lib2 = loadFromRepo("addons/ThemeManager.lua") or env.ObsidianThemeManager
 
--- polyfill if repo Library is not updated yet
 if type(lib.CreatePanel) ~= "function" then
 	function lib:CreatePanel(PanelInfo)
 		PanelInfo = PanelInfo or {}
 		local Title = PanelInfo.Title or "Panel"
 		local Size = PanelInfo.Size or UDim2.fromOffset(460, 298)
 		local MinSize = PanelInfo.MinSize or Vector2.new(320, 193)
-		local ToggleKey = PanelInfo.ToggleKeybind or Enum.KeyCode.N
 		local CornerRadius = PanelInfo.CornerRadius or 15
 		local Position = PanelInfo.Position
 
@@ -140,7 +125,6 @@ if type(lib.CreatePanel) ~= "function" then
 		local Window = lib:CreateWindow({
 			Title = Title,
 			Footer = PanelInfo.Footer or "",
-			ToggleKeybind = ToggleKey,
 			Center = Position == nil,
 			Position = Position,
 			Size = Size,
@@ -300,15 +284,6 @@ if type(lib.CreatePanel) ~= "function" then
 			end
 			Panel:SetOpen(true)
 
-			lib:GiveSignal(game:GetService("UserInputService").InputBegan:Connect(function(Input, Gp)
-				if Gp or lib.Unloaded then
-					return
-				end
-				if Input.KeyCode == ToggleKey then
-					Panel:Toggle()
-				end
-			end))
-
 			return Panel
 		end
 
@@ -327,8 +302,7 @@ local localPlayer = Players.LocalPlayer
 
 if game.PlaceId ~= 6961824067 then
 	env.ResonancePacketsAddonRunning = false
-	env.ResonancePacketsAddonStarting = false
-	return
+		return
 end
 
 local isUnloading = false
@@ -499,9 +473,7 @@ local function ensurePosFolder()
 end
 
 local function loadWindowState()
-	-- Load persisted position and dimensions. If the configured defaults changed,
-	-- apply only those changed dimensions and keep the user's other dimension.
-	local loadedPos = typeof(env.ResonancePacketsWindowPos) == "UDim2" and env.ResonancePacketsWindowPos or nil
+		local loadedPos = typeof(env.ResonancePacketsWindowPos) == "UDim2" and env.ResonancePacketsWindowPos or nil
 	local loadedSize = typeof(env.ResonancePacketsWindowSize) == "Vector2" and env.ResonancePacketsWindowSize or nil
 	local stateData = nil
 
@@ -607,7 +579,6 @@ end
 
 local Panel = lib:CreatePanel({
 	Title = "Packets",
-	ToggleKeybind = Enum.KeyCode.N,
 	CornerRadius = 15,
 	Size = UDim2.fromOffset(savedSize and savedSize.X or UI_CONFIG.DefaultPanelWidth, savedSize and savedSize.Y or UI_CONFIG.DefaultPanelHeight),
 	MinSize = Vector2.new(UI_CONFIG.MinimumPanelWidth, UI_CONFIG.MinimumPanelHeight),
@@ -634,8 +605,6 @@ PacketsBox:AddToggle("PacketLagToggle", {
 	Callback = function(enabled)
 		Config.PacketLagServer = enabled
 
-		-- Immediate local feedback; server-side lag detection still depends on
-		-- replicated events and cannot be treated as an instant confirmation.
 		if enabled then
 			Notify(
 				PacketRemote and "Packet-Lag toggle enabled. Local sender is active." or "Packet-Lag toggle enabled, but the remote was not found.",
@@ -740,7 +709,6 @@ task.defer(function()
 		end
 	end
 
-	-- Follow actual host GUI property changes instead of polling every frame.
 	track(hostMainFrame:GetPropertyChangedSignal("Visible"):Connect(syncPanelVisibility))
 	track(hostGui:GetPropertyChangedSignal("Enabled"):Connect(syncPanelVisibility))
 	track(hostGui.AncestryChanged:Connect(function(_, parent)
@@ -775,8 +743,6 @@ local function fullUnload()
 		return
 	end
 
-	-- Flush the final position and size synchronously so an unload immediately
-	-- after resizing cannot cancel the pending debounce save.
 	if activeFloat and activeFloat.Parent then
 		pcall(function()
 			saveWindowState(
