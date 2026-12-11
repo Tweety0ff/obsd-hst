@@ -501,10 +501,8 @@ end
 local function loadWindowState()
 	-- Load persisted position and dimensions. If the configured defaults changed,
 	-- apply only those changed dimensions and keep the user's other dimension.
-	local loadedPos = typeof(env.ResonancePacketsWindowPos) == "UDim2" and env.ResonancePacketsWindowPos
-		or (typeof(env[LegacyPrefix .. "WindowPos"]) == "UDim2" and env[LegacyPrefix .. "WindowPos"] or nil)
-	local loadedSize = typeof(env.ResonancePacketsWindowSize) == "Vector2" and env.ResonancePacketsWindowSize
-		or (typeof(env[LegacyPrefix .. "WindowSize"]) == "Vector2" and env[LegacyPrefix .. "WindowSize"] or nil)
+	local loadedPos = typeof(env.ResonancePacketsWindowPos) == "UDim2" and env.ResonancePacketsWindowPos or nil
+	local loadedSize = typeof(env.ResonancePacketsWindowSize) == "Vector2" and env.ResonancePacketsWindowSize or nil
 	local stateData = nil
 
 	if readfile and isfile and isfile(POS_FILE) then
@@ -523,10 +521,8 @@ local function loadWindowState()
 	end
 
 	local previousDefaultWidth = tonumber(env.ResonancePacketsWindowDefaultWidth)
-		or tonumber(env[LegacyPrefix .. "WindowDefaultWidth"])
 		or (stateData and tonumber(stateData.DefaultPanelWidth))
 	local previousDefaultHeight = tonumber(env.ResonancePacketsWindowDefaultHeight)
-		or tonumber(env[LegacyPrefix .. "WindowDefaultHeight"])
 		or (stateData and tonumber(stateData.DefaultPanelHeight))
 	local widthChanged = previousDefaultWidth == nil or previousDefaultWidth ~= UI_CONFIG.DefaultPanelWidth
 	local heightChanged = previousDefaultHeight == nil or previousDefaultHeight ~= UI_CONFIG.DefaultPanelHeight
