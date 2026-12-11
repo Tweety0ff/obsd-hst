@@ -534,6 +534,18 @@ PacketsBox:AddToggle("PacketLagToggle", {
 	Tooltip = "Only use if you know what you're doing!",
 	Callback = function(enabled)
 		Config.PacketLagServer = enabled
+
+		-- Immediate local feedback; server-side lag detection still depends on
+		-- replicated events and cannot be treated as an instant confirmation.
+		if enabled then
+			Notify(
+				PacketRemote and "Packet-Lag toggle enabled. Local sender is active." or "Packet-Lag toggle enabled, but the remote was not found.",
+				4
+			)
+		else
+			Notify("Packet-Lag toggle disabled. Local sender stopped.", 4)
+		end
+
 		if not enabled or not PacketRemote then
 			return
 		end
