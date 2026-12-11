@@ -337,23 +337,23 @@ local consoleOk, consoleError = pcall(createInjectorConsole)
 if not consoleOk then
 	warn("[Resonance Packets] Console failed: " .. tostring(consoleError))
 end
-print("[Resonance Packets] Injecting...")
-task.wait(1.5)
 
-or _G
-if env.ResonancePacketsModule then
-	pcall(function()
-		game:GetService("StarterGui"):SetCore("SendNotification", {
-			Title = "Resonance Packets",
-			Text = "You can't execute the script two times! Unload if you want to restart the script.",
-			Duration = 3,
-			Icon = "rbxassetid://79685990879972",
-		})
-	end)
-	return
+local function runConsoleCountdown(label, duration)
+	local remaining = duration
+	while remaining >= 0 do
+		local value = remaining == math.floor(remaining)
+			and tostring(math.floor(remaining))
+			or string.format("%.1f", remaining)
+		print("[Resonance Packets] " .. label .. value)
+		if remaining <= 0 then
+			break
+		end
+		task.wait(0.5)
+		remaining = math.max(0, remaining - 0.5)
+	end
 end
-env.ResonancePacketsModule = true
-print("[Resonance Packets] Injecting...")
+
+runConsoleCountdown("Injecting in ", 1.5)
 
 local function isGuiObject(value)
 	return typeof(value) == "Instance" and value:IsA("GuiObject") and value.Parent ~= nil
@@ -1051,4 +1051,5 @@ if type(hostLibrary.OnUnload) == "function" then
 	end)
 end
 
-closeConsoleAfter(2)
+runConsoleCountdown("Console closing in ", 2)
+closeConsole()
