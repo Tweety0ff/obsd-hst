@@ -328,7 +328,7 @@ local function restoreNativePacketsTab()
 
 	if nativePacketsTab and originalPacketElements then
 		local currentElements = nativePacketsTab.Elements
-		if type(currentElements) == "table" then
+		if type(currentElements) == "table" and currentElements ~= originalPacketElements then
 			for index = #currentElements, 1, -1 do
 				local element = currentElements[index]
 				if element and type(element.Destroy) == "function" then
@@ -403,7 +403,7 @@ local function createInjectionOverlay(target)
 	overlay.Name = "ResonancePacketsInjectionOverlay"
 	overlay.AnchorPoint = Vector2.zero
 	overlay.BackgroundColor3 = backgroundColor
-	overlay.BackgroundTransparency = 0.24
+	overlay.BackgroundTransparency = 0.34
 	overlay.BorderSizePixel = 0
 	overlay.AutoButtonColor = false
 	overlay.Active = true
@@ -575,6 +575,7 @@ PacketsBox:AddToggle("RP_PacketLagToggle", {
 	Risky = true,
 	SyncToggleState = true,
 })
+	task.wait(0.06)
 
 PacketsBox:AddButton({
 	Text = "Send One Packet",
@@ -590,8 +591,10 @@ PacketsBox:AddButton({
 	Mode = "Press",
 	NoUI = true,
 })
+	task.wait(0.06)
 
 PacketsBox:AddDivider()
+	task.wait(0.06)
 
 PacketsBox:AddSlider("RP_PacketLagSlider", {
 	Text = "Packet Size",
@@ -605,6 +608,7 @@ PacketsBox:AddSlider("RP_PacketLagSlider", {
 		Config.Packets = v
 	end,
 })
+	task.wait(0.06)
 
 PacketsBox:AddSlider("RP_PacketLagSlider2", {
 	Text = "Sending Delay",
@@ -618,6 +622,7 @@ PacketsBox:AddSlider("RP_PacketLagSlider2", {
 		Config.PacketDelay = v
 	end,
 })
+	task.wait(0.06)
 
 PacketsBox:AddInput("RP_CustomPacketPrefix", {
 	Text = "Custom Prefix",
