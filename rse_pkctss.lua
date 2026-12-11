@@ -74,7 +74,7 @@ end
 if not isResonanceLibrary(hostLibrary) then
 	env.ResonancePacketsAddonRunning = false
 	env.ResonancePacketsModule = nil
-	warn("[Resonance Packets] Resonance not loaded")
+	warn("[Resonance Packets] Injection failed: Resonance not loaded")
 	return
 end
 
@@ -532,7 +532,7 @@ if not injectionOk then
 		end)
 	end
 	table.clear(connections)
-	warn("[Resonance Packets] GUI injection failed: " .. tostring(injectionError))
+	warn("[Resonance Packets] Injection failed: " .. tostring(injectionError))
 	return
 end
 
@@ -652,9 +652,11 @@ if not buildOk then
 	table.clear(PacketData)
 	pcall(restoreNativePacketsTab)
 	env.ResonancePacketsModule = nil
-	warn("[Resonance Packets] Control creation failed: " .. tostring(buildError))
+	warn("[Resonance Packets] Injection failed: " .. tostring(buildError))
 	return
 end
+
+print("[Resonance Packets] Injection success")
 
 local function fullUnload()
 	if isUnloading then
