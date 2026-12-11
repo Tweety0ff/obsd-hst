@@ -2612,8 +2612,17 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ((
         end
 
         local Pointer = Vector2.new(Input.Position.X, Input.Position.Y)
-        local FramePosition = DragFrame.AbsolutePosition
         local FrameSize = DragFrame.AbsoluteSize
+        local FramePosition
+
+        if DragFrame.Name == "ResonanceResizeCorner" then
+            -- Calculate the hitbox from the panel's live absolute bounds instead
+            -- of relying on the sibling button's last rendered Position.
+            FramePosition = UI.AbsolutePosition + UI.AbsoluteSize - FrameSize
+        else
+            FramePosition = DragFrame.AbsolutePosition
+        end
+
         local Inside = Pointer.X >= FramePosition.X
             and Pointer.X <= FramePosition.X + FrameSize.X
             and Pointer.Y >= FramePosition.Y
