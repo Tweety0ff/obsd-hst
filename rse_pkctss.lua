@@ -434,8 +434,13 @@ local function createInjectionOverlay(target)
 			return
 		end
 		local relativePosition = target.AbsolutePosition - hostMainFrame.AbsolutePosition
-		overlay.Position = UDim2.fromOffset(relativePosition.X, relativePosition.Y)
-		overlay.Size = UDim2.fromOffset(target.AbsoluteSize.X, math.max(minimumHeight, target.AbsoluteSize.Y))
+		local mainScale = hostMainFrame:FindFirstChildOfClass("UIScale")
+		local scale = math.max((mainScale and mainScale.Scale) or 1, 0.01)
+		overlay.Position = UDim2.fromOffset(relativePosition.X / scale, relativePosition.Y / scale)
+		overlay.Size = UDim2.fromOffset(
+			target.AbsoluteSize.X / scale,
+			math.max(minimumHeight, target.AbsoluteSize.Y) / scale
+		)
 	end
 
 	updateOverlay()
@@ -633,6 +638,7 @@ PacketsBox:AddInput("RP_CustomPacketPrefix", {
 		Config.PacketPrefix = tostring(arg)
 	end,
 })
+	task.wait(0.1)
 
 end)
 
