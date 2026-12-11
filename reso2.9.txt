@@ -17192,13 +17192,13 @@ do
 									task.wait()
 								until game:IsLoaded()
 
-								copyright = "Copyright (c) 2026 Project Resonance. All rights reserved."
+								copyright = "Copyright (c) 2026 Resonance Packets. All rights reserved."
 
 								StarterGui = game:GetService("StarterGui")
 
 								fn17 = function(arg, arg2, arg3)
 									StarterGui:SetCore("SendNotification", {
-										Title = arg or "Resonance",
+										Title = arg or "Resonance Packets",
 										Text = arg2 or "Notification",
 										Duration = arg3 or 5,
 										Icon = "rbxassetid://79685990879972",
@@ -17207,15 +17207,15 @@ do
 
 								placeId = game.PlaceId
 								if placeId ~= 6961824067 then
-									fn17("Resonance", "This game is not supported; couldn't start the script", 3)
+									fn17("Resonance Packets", "This game is not supported; couldn't start the script", 3)
 									return
 								end
 
-								if getgenv().ResonanceRunning then
-									fn17("Resonance", "You can't execute the script two times! Unload if you want to restart the script.", 3)
+								if getgenv().ResonancePacketsRunning then
+									fn17("Resonance Packets", "You can't execute the script two times! Unload if you want to restart the script.", 3)
 									return
 								end
-								getgenv().ResonanceRunning = true
+								getgenv().ResonancePacketsRunning = true
 
 								if not getgenv().LoadTime then
 									getgenv().LoadTime = tick()
@@ -17243,14 +17243,14 @@ do
 								end
 							end
 
-							getgenv().ResonanceOriginalFallenHeight = workspace.FallenPartsDestroyHeight
+							getgenv().ResonancePacketsOriginalFallenHeight = workspace.FallenPartsDestroyHeight
                             pcall(function() workspace.FallenPartsDestroyHeight = fallenPartsDestroyHeight end)
 
                         registerCleanup(function()
                             flag11 = true
                             if lib then pcall(lib.Unload, lib) end
                             if screenGui then pcall(screenGui.Destroy, screenGui) end
-                            pcall(function() workspace.FallenPartsDestroyHeight = getgenv().ResonanceOriginalFallenHeight end)
+                            pcall(function() workspace.FallenPartsDestroyHeight = getgenv().ResonancePacketsOriginalFallenHeight end)
                         end)
                         lib = requireModule("Library")
                         lib2 = requireModule("ThemeManager")
@@ -17259,8 +17259,8 @@ do
 						end
 
 						if not lib3 then
-							fn17("Resonance", "Failed to load the UI Library! GitHub might be down/blocked by your ISP. Try using a VPN!", 5)
-							getgenv().ResonanceRunning = false
+							fn17("Resonance Packets", "Failed to load the UI Library! GitHub might be down/blocked by your ISP. Try using a VPN!", 5)
+							getgenv().ResonancePacketsRunning = false
 							return
 						end
 
@@ -17410,7 +17410,7 @@ do
 							end
 
 							lib:Notify({
-								Title = arg2 or "Resonance",
+								Title = arg2 or "Resonance Packets",
 								Description = arg,
 								Time = arg4 or 5,
 								SoundId = arg3 or n34,
@@ -18183,7 +18183,7 @@ do
 							table.insert(tbl7.TeleportLocations, part3)
 							tbl12 = {}
 
-							copyright = "Copyright (c) 2026 Project Resonance. All rights reserved."
+							copyright = "Copyright (c) 2026 Resonance Packets. All rights reserved."
 
 							tbl12.NotifyEvent = function(arg, arg2, arg3)
 								local notificationSettings = tbl7.NotificationSettings
@@ -19592,10 +19592,10 @@ if scripts then
 end
 if %s then
     local env = getgenv and getgenv() or _G
-    env.ResonanceRunning = false
-    env.ResonanceStarting = false
+    env.ResonancePacketsRunning = false
+    env.ResonancePacketsStarting = false
     local source = assert(readfile, "readfile unavailable")(%q)
-    local run, message = loadstring(source, "@Resonance")
+    local run, message = loadstring(source, "@ResonancePackets")
     assert(run, message)
     run()
 end
@@ -19682,7 +19682,7 @@ end
 										local ok, result = pcall(v25.Callback, v25.Player)
 
 										if not ok then
-											warn(("[Resonance] %s failed: %s"):format(arg, tostring(result)))
+											warn(("[Resonance Packets] %s failed: %s"):format(arg, tostring(result)))
 										end
 
 										task.wait()
@@ -30153,7 +30153,7 @@ end
 			kickServerState.Running = false
 
 			if not ok then
-				warn("[Resonance] Target Kick Server failed: " .. tostring(result))
+				warn("[Resonance Packets] Target Kick Server failed: " .. tostring(result))
 			end
 
 			return ok and #tbl17 > 0
@@ -30988,7 +30988,7 @@ end
 			tbl12.UpdateServerHopButton()
 
 			local v22 = lib:Notify({
-				Title = "Resonance",
+				Title = "Resonance Packets",
 				Description = "Attempting to serverhop..",
 				Persist = true,
 				SoundId = n34,
@@ -31390,7 +31390,7 @@ end
 
 			local function fn21(arg8)
 				if tbl12.IsProtectedPlayer(arg8) then
-					return fn18("This player has Resonance immunity.")
+					return fn18("This player has Resonance Packets immunity.")
 				end
 
 				if not flag13 then
@@ -31479,7 +31479,7 @@ end
 			local ok, result = pcall(arg2, arg3)
 
 			if not ok then
-				warn(("[Resonance] %s failed: %s"):format(arg, tostring(result)))
+				warn(("[Resonance Packets] %s failed: %s"):format(arg, tostring(result)))
 			end
 		end
 
@@ -33754,7 +33754,7 @@ Escape Timer: %*]]
 
 						if tbl8.AutoReset then
 							if tbl9.KickFlags >= 4 and tbl8.AutoLeave then
-								return localPlayer:Kick("Resonance (Auto Reset)\nAvoided Kick")
+								return localPlayer:Kick("Resonance Packets (Auto Reset)\nAvoided Kick")
 							end
 							local v22, v23, v24 = tbl12.Char()
 
@@ -34972,8 +34972,8 @@ Escape Timer: %*]]
 		lib.ForceCheckbox = true
 
 		v19 = lib:CreateWindow({
-			Title = "<b>Resonance</b>",
-			Footer = ("<b>Project Resonance %* | FTAP</b>"):format("v2.9"),
+			Title = "<b>Resonance Packets</b>",
+			Footer = ("<b>Project Resonance Packets %* | FTAP</b>"):format("v2.9"),
 			ToggleKeybind = Enum.KeyCode.RightShift,
 			Center = true,
 			AutoShow = true,
@@ -35055,7 +35055,7 @@ Escape Timer: %*]]
 			label.Position = UDim2.fromOffset(viewportSize.X * 0.5, viewportSize.Y * 0.8)
 		end
 
-		Watermark = lib:AddDraggableLabel("Resonance", 79685990879972)
+		Watermark = lib:AddDraggableLabel("Resonance Packets", 79685990879972)
 		Watermark:SetVisible(true)
 
 		task.spawn(function()
@@ -35069,7 +35069,7 @@ Escape Timer: %*]]
 				local floor = math.floor
 				local dataPing = Stats2.Network.ServerStatsItem["Data Ping"]
 				local getValue = dataPing.GetValue
-				setText(v23, ("Resonance %s | %s fps | %s ms"):format("v2.9", math.floor(Stats2.Workspace.Heartbeat:GetValue()), floor(getValue(dataPing))))
+				setText(v23, ("Resonance Packets %s | %s fps | %s ms"):format("v2.9", math.floor(Stats2.Workspace.Heartbeat:GetValue()), floor(getValue(dataPing))))
 				task.wait(1)
 			end
 		end)
@@ -35141,7 +35141,7 @@ Escape Timer: %*]]
 		end
 		Greetings:AddLabel({ Text = ("%s, <b>%s</b> "):format(greeting, localPlayer.DisplayName), DoesWrap = true })
 		Greetings:AddDivider()
-		Greetings:AddLabel({ Text = "Welcome to <b><font color=\"#fffb00\">Resonance crack</font></b>", DoesWrap = true })
+		Greetings:AddLabel({ Text = "Welcome to <b><font color=\"#fffb00\">Resonance Packets crack</font></b>", DoesWrap = true })
 		Greetings:AddLabel({ Text = "cracked by: InLoad and <font color=\"#baa4ff\">wq0pse</font>", DoesWrap = true })
 		Greetings:AddLabel({ Text = "dont stop using cracks! ts crack is so cool", DoesWrap = true })
 	end
@@ -37104,7 +37104,7 @@ Escape Timer: %*]]
 
 		v21:AddButton({
 			Text = "TP To Void Platform",
-			Tooltip = "Teleports you to a platform where victim cant spawn anti-kick shurikens, though it affects you as well [ONLY WORKS WHEN YOU HAVE RESONANCE ANTI-KICK ON AND ONLY WORKS GOOD ON CHEATERS]",
+			Tooltip = "Teleports you to a platform where victim cant spawn anti-kick shurikens, though it affects you as well [ONLY WORKS WHEN YOU HAVE RESONANCE PACKETS ANTI-KICK ON AND ONLY WORKS GOOD ON CHEATERS]",
 			Func = function()
 				local v22
 				v22, v22 = tbl12.Char()
@@ -38371,7 +38371,7 @@ Escape Timer: %*]]
 				end
 
 				local v24 = lib:Notify({
-					Title = "Resonance",
+					Title = "Resonance Packets",
 					Description = "Destroyed 0/" .. #tbl16 .. " toys",
 					Persist = true,
 					SoundId = n34,
@@ -42702,7 +42702,7 @@ Escape Timer: %*]]
 		Notifications:AddToggle("NotificationMaster", {
 			Text = "Master Switch",
 			Default = true,
-			Tooltip = "Enables or disables every Resonance notification",
+			Tooltip = "Enables or disables every Resonance Packets notification",
 			Callback = function(enabled)
 				tbl7.NotificationSettings.Enabled = enabled
 			end,
@@ -43270,8 +43270,8 @@ Rejoined: %rejoinedPlayer%, %listCount%]],
 			part3:Destroy()
 		end
 
-		getgenv().ResonanceRunning = false
-        pcall(function() workspace.FallenPartsDestroyHeight = getgenv().ResonanceOriginalFallenHeight end)
+		getgenv().ResonancePacketsRunning = false
+        pcall(function() workspace.FallenPartsDestroyHeight = getgenv().ResonancePacketsOriginalFallenHeight end)
 		local v20 = print
 		local str5 = ("Successfully Unloaded in %* seconds"):format(string.format("%.3f", os.clock() - now2))
 		v20(str5)
@@ -43321,7 +43321,7 @@ Rejoined: %rejoinedPlayer%, %listCount%]],
 
 		Players.PlayerAdded:Connect(function(player)
 			local v20 = tbl16[player.UserId]
-			if not v20 or flag11 or not getgenv().ResonanceRunning then
+			if not v20 or flag11 or not getgenv().ResonancePacketsRunning then
 				return
 			end
 			tbl16[player.UserId] = nil
@@ -43364,20 +43364,20 @@ Rejoined: %rejoinedPlayer%, %listCount%]],
 	getgenv().LoadTime = nil
 
 	return {
-		copyright = "Copyright (c) 2026 Project Resonance. All rights reserved.",
+		copyright = "Copyright (c) 2026 Resonance Packets. All rights reserved.",
 	}
 end
 ]====]
 sources.Bootstrap = [====[
 local sources = ...
 local env = getgenv and getgenv() or _G
-if env.ResonanceRunning or env.ResonanceStarting then
-    warn("Resonance is already running or starting")
+if env.ResonancePacketsRunning or env.ResonancePacketsStarting then
+    warn("Resonance Packets is already running or starting")
     return
 end
 assert(type(loadstring) == "function", "This executor does not support loadstring")
 assert(type(getgenv) == "function", "This executor does not support getgenv")
-env.ResonanceStarting = true
+env.ResonancePacketsStarting = true
 local cleanup
 local function registerCleanup(fn) cleanup = fn end
 local cache = {}
@@ -43387,7 +43387,7 @@ local function requireModule(name)
     assert(not loading[name], "Circular module dependency: " .. tostring(name))
     assert(type(sources[name]) == "string", "Missing module: " .. tostring(name))
     loading[name] = true
-    local chunk, message = loadstring(sources[name], "@Resonance/" .. name)
+    local chunk, message = loadstring(sources[name], "@ResonancePackets/" .. name)
     assert(chunk, message)
     local ok, result = pcall(chunk, requireModule)
     loading[name] = nil
@@ -43404,30 +43404,30 @@ local ok, result = xpcall(function()
             for _, name in ipairs({"Library", "ThemeManager", "SaveManager", "Icons", "Main", "Bootstrap", "Notices"}) do
                 lines[#lines + 1] = string.format("sources[%q] = %q", name, sources[name])
             end
-            lines[#lines + 1] = 'local run, message = loadstring(sources.Bootstrap, "@Resonance/Bootstrap"); assert(run, message); return run(sources)'
+            lines[#lines + 1] = 'local run, message = loadstring(sources.Bootstrap, "@ResonancePackets/Bootstrap"); assert(run, message); return run(sources)'
             writefile("ResonanceRestored.lua", table.concat(lines, "\n"))
             assert(type(readfile("ResonanceRestored.lua")) == "string")
         end)
         if success then reloadPath = "ResonanceRestored.lua" end
     end
-    local chunk, message = loadstring(sources.Main, "@Resonance/Main")
+    local chunk, message = loadstring(sources.Main, "@ResonancePackets/Main")
     assert(chunk, message)
     return chunk(requireModule, reloadPath, registerCleanup)
 end, function(message)
     if debug and debug.traceback then return debug.traceback(tostring(message), 2) end
     return tostring(message)
 end)
-env.ResonanceStarting = false
+env.ResonancePacketsStarting = false
 if not ok then
     if cleanup then pcall(cleanup) end
-    env.ResonanceRunning = false
+    env.ResonancePacketsRunning = false
     warn("Resonance initialization failed: " .. tostring(result))
     return nil, result
 end
 return result
 ]====]
 sources.Notices = [====[
-Copyright (c) 2026 Project Resonance. All rights reserved.
+Copyright (c) 2026 Resonance Packets. All rights reserved.
 
 MIT License
 
@@ -43474,6 +43474,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]====]
-local run, message = loadstring(sources.Bootstrap, "@Resonance/Bootstrap")
+local run, message = loadstring(sources.Bootstrap, "@ResonancePackets/Bootstrap")
 assert(run, message)
 return run(sources)
