@@ -30,8 +30,8 @@ local UI_CONFIG = {
 	ResizeHandleHeight = 22,
 	ResizeHandleScale = 1,
 	PanelScale = 1, -- 1 = normal size; 0.9 = 10% smaller; 1.1 = 10% larger
-	DefaultPanelWidth = 460,
-	DefaultPanelHeight = 298, -- original 340 px reduced by one eighth
+	DefaultPanelWidth = 335,
+	DefaultPanelHeight = 208, -- original 340 px reduced by one eighth
 	MinimumPanelWidth = 320,
 	MinimumPanelHeight = 193,
 }
