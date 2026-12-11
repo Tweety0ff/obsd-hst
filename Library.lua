@@ -3062,9 +3062,9 @@ function Library:MakeBoxPopOut(Box: any, Options: {
             Box.PopOutPlaceholder = Placeholder
 
             Float = New("Frame", {
-                -- The transparent container must not sink clicks intended for its children.
-                -- Dragging and resizing are handled through UserInputService below.
-                Active = false,
+                -- Sink clicks over transparent parts of the panel so they do not pass through to the game.
+                -- Child buttons and controls remain clickable above this frame.
+                Active = true,
                 AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundTransparency = 1,
                 Position = FloatPosition or UDim2.fromOffset(
@@ -16899,6 +16899,7 @@ function Library:CreatePanel(PanelInfo)
         local Float = GetFloat()
         if Float then
             Float.Visible = Panel.Open
+            Float.Active = Panel.Open
         end
         Library.Toggled = Panel.Open
 
@@ -16965,6 +16966,9 @@ function Library:CreatePanel(PanelInfo)
 
         local Float = GetFloat()
         Panel.Float = Float
+        if Float then
+            Float.Active = true
+        end
 
         if Window.MainFrame then
             pcall(function()
