@@ -23,6 +23,90 @@ local function loadFromRepo(path)
 end
 
 local lib = loadFromRepo("Library.lua")
+
+-- Replace the library's detached ResizeHandle with hit zones on the window edges.
+do
+	local originalMakeResizable = lib.MakeResizable
+	local UIS = game:GetService("UserInputService")
+
+	function lib:MakeResizable(UI, DragFrame, Callback)
+		if not DragFrame or DragFrame.Name ~= "ResizeHandle" then
+			return originalMakeResizable(self, UI, DragFrame, Callback)
+		end
+
+		pcall(function() DragFrame:Destroy() end)
+
+		local dragging = false
+		local mode = nil
+		local startMouse = nil
+		local startSize = nil
+
+		local minSize = self.MinSize or self.OriginalMinSize or Vector2.new(320, 220)
+
+		local function addEdge(name, position, size, resizeMode)
+			local edge = Instance.new("TextButton")
+			edge.Name = name
+			edge.BackgroundTransparency = 1
+			edge.BorderSizePixel = 0
+			edge.Text = ""
+			edge.AutoButtonColor = false
+			edge.Active = true
+			edge.Selectable = false
+			edge.Position = position
+			edge.Size = size
+			edge.ZIndex = 10000
+			edge.Parent = UI
+
+			self:GiveSignal(edge.InputBegan:Connect(function(input)
+				if input.UserInputType ~= Enum.UserInputType.MouseButton1
+					and input.UserInputType ~= Enum.UserInputType.Touch then
+					return
+				end
+				dragging = true
+				mode = resizeMode
+				startMouse = input.Position
+				startSize = UI.AbsoluteSize
+			end))
+		end
+
+		-- The hit areas are the actual right/bottom borders and their corner.
+		addEdge("RightResizeEdge", UDim2.new(1, -6, 0, 6), UDim2.new(0, 6, 1, -12), "X")
+		addEdge("BottomResizeEdge", UDim2.new(0, 6, 1, -6), UDim2.new(1, -12, 0, 6), "Y")
+		addEdge("CornerResizeEdge", UDim2.new(1, -14, 1, -14), UDim2.fromOffset(14, 14), "Both")
+
+		self:GiveSignal(UIS.InputChanged:Connect(function(input)
+			if not dragging or not UI.Parent or not UI.Visible then return end
+			if input.UserInputType ~= Enum.UserInputType.MouseMovement
+				and input.UserInputType ~= Enum.UserInputType.Touch then
+				return
+			end
+
+			local delta = input.Position - startMouse
+			local width, height = startSize.X, startSize.Y
+
+			if mode == "X" or mode == "Both" then
+				width = math.max(minSize.X, startSize.X + delta.X)
+			end
+			if mode == "Y" or mode == "Both" then
+				height = math.max(minSize.Y, startSize.Y + delta.Y)
+			end
+
+			UI.Size = UDim2.fromOffset(width, height)
+			if Callback then
+				self:SafeCallback(Callback)
+			end
+		end))
+
+		self:GiveSignal(UIS.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1
+				or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = false
+				mode = nil
+			end
+		end))
+	end
+end
+
 local lib2 = loadFromRepo("addons/ThemeManager.lua")
 
 -- polyfill if repo Library is not updated yet
