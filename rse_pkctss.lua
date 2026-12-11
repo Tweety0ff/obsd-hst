@@ -11,6 +11,7 @@ if env.ResonancePacketsModule then
 	return
 end
 env.ResonancePacketsModule = true
+print("[Resonance Packets] Injection started")
 
 local function isGuiObject(value)
 	return typeof(value) == "Instance" and value:IsA("GuiObject") and value.Parent ~= nil
@@ -82,7 +83,7 @@ local hostGui = hostLibrary.ScreenGui
 local hostMainFrame = getResonanceMain(hostLibrary)
 env.ResonancePacketsHostLibrary = hostLibrary
 env.ResonancePacketsHostGui = hostGui
-print("[Resonance Packets] Resonance loaded")
+print("[Resonance Packets] Resonance detected")
 
 env.ResonancePacketsAddonRunning = true
 
@@ -94,6 +95,7 @@ local localPlayer = Players.LocalPlayer
 if game.PlaceId ~= 6961824067 then
 	env.ResonancePacketsAddonRunning = false
 	env.ResonancePacketsModule = nil
+	warn("[Resonance Packets] Injection failed: unsupported place")
 	return
 end
 
@@ -141,10 +143,10 @@ local function SizeInMB(str)
 	return #tostring(str) / 1000000
 end
 
-local function Notify(text, duration)
+local function Notify(text, duration, title)
 	if hostLibrary and hostLibrary.Notify then
 		hostLibrary:Notify({
-			Title = "Resonance Packets",
+			Title = title or "Resonance Packets",
 			Description = tostring(text),
 			Time = duration or 5,
 			SoundId = 97643101798871,
@@ -183,7 +185,8 @@ local function PacketHandler(player, data, method)
 		info.SizeChanged = false
 		Notify(
 			"Player: " .. name .. "\nStatus: Started packet lagging\nMethod: " .. methodName .. "\nPacket Size: " .. sizeMB .. " MB\nPreview: " .. preview,
-			7
+			7,
+			"Packet Lag Detected"
 		)
 	end
 
@@ -193,7 +196,8 @@ local function PacketHandler(player, data, method)
 			info.SizeChanged = true
 			Notify(
 				"Player: " .. name .. "\nStatus: Packet size changed\nMethod: " .. methodName .. "\nNew Packet Size: " .. sizeMB .. " MB\nDifference: " .. math.floor(diff / 1024) .. " KB\nPreview: " .. preview,
-				6
+				6,
+				"Packet Size Changed"
 			)
 		end
 	end
@@ -216,7 +220,8 @@ local function PacketHandler(player, data, method)
 			info.LastSize = nil
 			Notify(
 				"Player: " .. name .. "\nStatus: Stopped packet lagging\nMethod: " .. methodName,
-				5
+				5,
+				"Packet Lag Ended"
 			)
 		end
 	end)
@@ -460,6 +465,7 @@ local function injectIntoNativePacketsTab()
 	assert(type(nativePacketsTab.AddSlider) == "function", "Native Packets tab does not expose AddSlider")
 	assert(type(nativePacketsTab.AddInput) == "function", "Native Packets tab does not expose AddInput")
 	assert(type(nativePacketsTab.Elements) == "table" and #nativePacketsTab.Elements > 0, "Native Packets tab is empty")
+	print("[Resonance Packets] Native Packets tab found")
 
 	if nativeMainTab and type(nativeMainTab.Show) == "function" then
 		pcall(function()
@@ -489,6 +495,7 @@ local function injectIntoNativePacketsTab()
 	originalPacketElements = nativePacketsTab.Elements
 	originalPacketSnapshots = snapshots
 	createInjectionOverlay(nativePacketsTarget)
+	print("[Resonance Packets] Overlay active; preparing native controls")
 
 	parkingFrame = Instance.new("Frame")
 	parkingFrame.Name = "ResonancePacketsOriginalControls"
@@ -535,6 +542,8 @@ if not injectionOk then
 	warn("[Resonance Packets] Injection failed: " .. tostring(injectionError))
 	return
 end
+
+print("[Resonance Packets] Building injected controls")
 
 local PacketsTab = nativePacketsTab
 local PacketsBox = PacketsTab
@@ -676,6 +685,7 @@ local function fullUnload()
 	table.clear(PacketData)
 
 	pcall(restoreNativePacketsTab)
+	print("[Resonance Packets] Unloaded")
 
 	env.ResonancePacketsUnload = nil
 	env.ResonancePacketsModule = nil
