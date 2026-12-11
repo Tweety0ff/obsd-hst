@@ -865,7 +865,6 @@ task.spawn(function()
 			local visible = getResonanceVisible()
 			if visible ~= lastVisible then
 				Panel:SetOpen(visible)
-				print("[Resonance Packets] Resonance " .. (visible and "visible" or "hidden") .. " - panel synchronized")
 				lastVisible = visible
 			end
 		end
