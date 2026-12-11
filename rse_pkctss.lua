@@ -538,8 +538,8 @@ PacketsBox:AddDivider()
 PacketsBox:AddSlider("PacketLagSlider", {
 	Text = "Packet Size",
 	Default = 0.35,
-	Min = 0.05,
-	Max = 9.8,
+	Min = 0.01,
+	Max = 19.9,
 	Rounding = 2,
 	Compact = true,
 	Suffix = " MB",
