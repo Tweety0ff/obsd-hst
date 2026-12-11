@@ -15756,6 +15756,12 @@ function Library:CreateWindow(WindowInfo)
         Window:SetCursorUnlocked(Enabled == true)
     end
 
+    function Window:RefreshCursorState()
+        if not Library.Toggled then
+            Window:SetCursorUnlocked(false)
+        end
+    end
+
     function Window:Toggle(Value: boolean?)
         if Fading then
             return
@@ -16903,6 +16909,48 @@ function Library:CreatePanel(PanelInfo)
 
     function Panel:Toggle()
         Panel:SetOpen(not Panel.Open)
+    end
+
+    -- Cooperate with the game's real MenuGui.Menu when it exists. We do not
+    -- rename or impersonate that ScreenGui; we only observe its open state.
+    local function RefreshExternalMenuCursor()
+        if not Library.Toggled and Window.RefreshCursorState then
+            Window:RefreshCursorState()
+        end
+    end
+
+    local function BindMenuGui(MenuGui)
+        local function BindMenuFrame(Menu)
+            if Menu and Menu:IsA("GuiObject") then
+                Library:GiveSignal(Menu:GetPropertyChangedSignal("Visible"):Connect(RefreshExternalMenuCursor))
+            end
+        end
+
+        BindMenuFrame(MenuGui:FindFirstChild("Menu"))
+        Library:GiveSignal(MenuGui.ChildAdded:Connect(function(Child)
+            if Child.Name == "Menu" then
+                BindMenuFrame(Child)
+                RefreshExternalMenuCursor()
+            end
+        end))
+
+        if MenuGui:IsA("ScreenGui") then
+            Library:GiveSignal(MenuGui:GetPropertyChangedSignal("Enabled"):Connect(RefreshExternalMenuCursor))
+        end
+    end
+
+    local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if PlayerGui then
+        local ExistingMenuGui = PlayerGui:FindFirstChild("MenuGui")
+        if ExistingMenuGui then
+            BindMenuGui(ExistingMenuGui)
+        end
+        Library:GiveSignal(PlayerGui.ChildAdded:Connect(function(Child)
+            if Child.Name == "MenuGui" then
+                BindMenuGui(Child)
+                RefreshExternalMenuCursor()
+            end
+        end))
     end
 
     function Panel:Commit(Box, FloatPosition)
