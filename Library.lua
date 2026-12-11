@@ -3224,10 +3224,11 @@ function Library:MakeBoxPopOut(Box: any, Options: {
             -- horizontal-only resizing; the rest of the panel remains draggable.
             local ScaleObject = Float:FindFirstChildOfClass("UIScale")
             local Scale = math.max((ScaleObject and ScaleObject.Scale) or Library.DPIScale or 1, 0.001)
-            local CornerSize = 22 * Scale
+            local CornerWidth = ResizeHandleSize.X * ResizeHandleScale * Scale
+                local CornerHeight = ResizeHandleSize.Y * ResizeHandleScale * Scale
             local LocalPoint = Point - Float.AbsolutePosition
             local FloatSize = Float.AbsoluteSize
-            local ResizeTop = (FloatSize.Y - CornerSize) * 0.5
+            local ResizeTop = (FloatSize.Y - CornerHeight) * 0.5
             if LocalPoint.X >= FloatSize.X - CornerSize
                 and LocalPoint.Y >= ResizeTop
                 and LocalPoint.Y <= ResizeTop + CornerSize then
@@ -16891,6 +16892,8 @@ function Library:CreatePanel(PanelInfo)
 
             -- A single transparent 22x22 resize target sits at the right edge,
             -- outside Float's UIListLayout. This panel is resized horizontally only.
+            local ResizeHandleSize = Library.ResizeHandleSize or Vector2.new(22, 22)
+            local ResizeHandleScale = math.max(tonumber(Library.ResizeHandleScale) or 1, 0.01)
             local ResizeCorner = New("TextButton", {
                 Name = "ResonanceResizeCorner",
                 AnchorPoint = Vector2.zero,
@@ -16899,7 +16902,7 @@ function Library:CreatePanel(PanelInfo)
                 Text = "",
                 AutoButtonColor = false,
                 Active = true,
-                Size = UDim2.fromOffset(22, 22),
+                Size = UDim2.fromOffset(ResizeHandleSize.X, ResizeHandleSize.Y),
                 ZIndex = Float.ZIndex + 1,
                 Parent = Floats,
             })
@@ -16915,9 +16918,9 @@ function Library:CreatePanel(PanelInfo)
                 local FloatPosition = Float.AbsolutePosition
                 local FloatSize = Float.AbsoluteSize
 
-                ResizeCorner.Size = UDim2.fromOffset(CornerSize, CornerSize)
+                ResizeCorner.Size = UDim2.fromOffset(CornerWidth, CornerHeight)
                 ResizeCorner.Position = UDim2.fromOffset(
-                    FloatPosition.X - LayerPosition.X + FloatSize.X - CornerSize,
+                    FloatPosition.X - LayerPosition.X + FloatSize.X - CornerWidth,
                     FloatPosition.Y - LayerPosition.Y + (FloatSize.Y - CornerSize) * 0.5
                 )
                 ResizeCorner.ZIndex = Float.ZIndex + 1
