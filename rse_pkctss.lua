@@ -106,7 +106,7 @@ local UI_CONFIG = {
 	Scalable = false,
 	PanelScale = 1,
 	DefaultPanelWidth = 335,
-	DefaultPanelHeight = 208
+	DefaultPanelHeight = 208,
 	MinimumPanelWidth = 320,
 	MinimumPanelHeight = 193,
 }
