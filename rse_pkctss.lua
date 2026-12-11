@@ -24,6 +24,20 @@ end
 
 local lib = loadFromRepo("Library.lua")
 
+-- Edit these values to customize the panel and its resize hitbox.
+local UI_CONFIG = {
+	ResizeHandleWidth = 22,
+	ResizeHandleHeight = 22,
+	ResizeHandleScale = 1,
+	DefaultPanelWidth = 460,
+	DefaultPanelHeight = 340,
+	MinimumPanelWidth = 320,
+	MinimumPanelHeight = 220,
+}
+
+lib.ResizeHandleSize = Vector2.new(UI_CONFIG.ResizeHandleWidth, UI_CONFIG.ResizeHandleHeight)
+lib.ResizeHandleScale = UI_CONFIG.ResizeHandleScale
+
 -- Resizing is implemented in the extracted panel inside Library.lua.
 local lib2 = loadFromRepo("addons/ThemeManager.lua") or env.ObsidianThemeManager
 
@@ -235,7 +249,7 @@ if game.PlaceId ~= 6961824067 then
 	return
 end
 
-local flag11 = false
+local isUnloading = false
 local connections = {}
 local PacketData = {}
 
@@ -292,7 +306,7 @@ local function Notify(text, duration)
 end
 
 local function PacketHandler(player, data, method)
-	if flag11 or player ~= localPlayer then
+	if isUnloading or player ~= localPlayer then
 		return
 	end
 	if typeof(data) ~= "string" and typeof(data) ~= "number" then
@@ -344,7 +358,7 @@ local function PacketHandler(player, data, method)
 	end
 
 	info.LagCheck = task.delay(8, function()
-		if flag11 or not PacketData[player] then
+		if isUnloading or not PacketData[player] then
 			return
 		end
 		if tick() - (info.LastTime or 0) >= 8 then
@@ -475,8 +489,8 @@ local Panel = lib:CreatePanel({
 	Title = "Packets",
 	ToggleKeybind = Enum.KeyCode.N,
 	CornerRadius = 15,
-	Size = UDim2.fromOffset(savedSize and savedSize.X or 460, savedSize and savedSize.Y or 340),
-	MinSize = Vector2.new(320, 220),
+	Size = UDim2.fromOffset(savedSize and savedSize.X or UI_CONFIG.DefaultPanelWidth, savedSize and savedSize.Y or UI_CONFIG.DefaultPanelHeight),
+	MinSize = Vector2.new(UI_CONFIG.MinimumPanelWidth, UI_CONFIG.MinimumPanelHeight),
 	Position = savedPos or defaultPos,
 	UnlockMouseWhileOpen = true,
 	ShowCustomCursor = true,
@@ -503,7 +517,7 @@ PacketsBox:AddToggle("PacketLagToggle", {
 			return
 		end
 		task.spawn(function()
-			while Config.PacketLagServer and not flag11 and env.ResonanceRunning do
+			while Config.PacketLagServer and not isUnloading and env.ResonanceRunning do
 				local n = #Config.PacketPrefix
 				PacketRemote:FireServer(Config.PacketPrefix .. string.rep("0", math.floor(Config.Packets * 1000000) - n))
 				task.wait(Config.PacketDelay)
@@ -582,11 +596,11 @@ task.defer(function()
 		activeFloat = float
 		local saveToken = 0
 		local function queueWindowSave()
-			if flag11 then return end
+			if isUnloading then return end
 			saveToken += 1
 			local token = saveToken
 			task.delay(0.3, function()
-				if flag11 or token ~= saveToken or not float.Parent then return end
+				if isUnloading or token ~= saveToken or not float.Parent then return end
 				saveWindowState(float.Position, Vector2.new(float.Size.X.Offset, float.Size.Y.Offset))
 			end)
 		end
@@ -597,7 +611,7 @@ task.defer(function()
 end)
 
 local function fullUnload()
-	if flag11 then
+	if isUnloading then
 		return
 	end
 
@@ -612,7 +626,7 @@ local function fullUnload()
 		end)
 	end
 
-	flag11 = true
+	isUnloading = true
 	Config.PacketLagServer = false
 	env.ResonanceRunning = false
 
