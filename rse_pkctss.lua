@@ -517,6 +517,7 @@ local PacketData = {}
 
 local Config = {
 	PacketLagServer = false,
+	LocalPacketLagNotified = false,
 	Packets = 0.35,
 	PacketPrefix = "RSC | ",
 	PacketDelay = 0.1,
@@ -570,7 +571,8 @@ local function Notify(text, duration, title)
 end
 
 local function PacketHandler(player, data, method)
-	if isUnloading or player ~= localPlayer then
+	if isUnloading or player ~= localPlayer or not Config.PacketLagServer
+		or Config.LocalPacketLagNotified then
 		return
 	end
 	if typeof(data) ~= "string" and typeof(data) ~= "number" then
@@ -581,64 +583,17 @@ local function PacketHandler(player, data, method)
 		return
 	end
 
-	local info = PacketData[player]
-	if not info then
-		info = {}
-		PacketData[player] = info
-	end
-
-	local now = tick()
-	local size = #str
-	local preview = string.sub(str, 1, 15)
-	local sizeMB = string.format("%.2f", SizeInMB(str))
+	Config.LocalPacketLagNotified = true
 	local methodName = (method == "CGL") and "Silent" or "Normal"
-	local name = FormatPlayer(player)
-
-	if not info.IsLagging then
-		info.IsLagging = true
-		info.SizeChanged = false
-		Notify(
-			"Player: " .. name .. "\nStatus: Started packet lagging\nMethod: " .. methodName .. "\nPacket Size: " .. sizeMB .. " MB\nPreview: " .. preview,
-			7,
-			"Packet Lag Detected"
-		)
-	end
-
-	if info.LastSize then
-		local diff = math.abs(size - info.LastSize)
-		if diff >= 25000 and not info.SizeChanged then
-			info.SizeChanged = true
-			Notify(
-				"Player: " .. name .. "\nStatus: Packet size changed\nMethod: " .. methodName .. "\nNew Packet Size: " .. sizeMB .. " MB\nDifference: " .. math.floor(diff / 1024) .. " KB\nPreview: " .. preview,
-				6,
-				"Packet Size Changed"
-			)
-		end
-	end
-
-	info.LastTime = now
-	info.LastSize = size
-
-	if info.LagCheck then
-		task.cancel(info.LagCheck)
-	end
-
-	info.LagCheck = task.delay(8, function()
-		if isUnloading or not PacketData[player] then
-			return
-		end
-		if tick() - (info.LastTime or 0) >= 8 then
-			info.IsLagging = false
-			info.SizeChanged = false
-			info.LagCheck = nil
-			info.LastSize = nil
-			Notify(
-				"Player: " .. name .. "\nStatus: Stopped packet lagging\nMethod: " .. methodName,
-				5,
-				"Packet Lag Ended"
-			)
-		end
-	end)
+	Notify(
+		"Player: " .. FormatPlayer(player)
+			.. "\nStatus: Started packet lagging"
+			.. "\nMethod: " .. methodName
+			.. "\nPacket Size: " .. string.format("%.2f", SizeInMB(str)) .. " MB"
+			.. "\nPreview: " .. string.sub(str, 1, 15),
+		7,
+		"Packet Lag Detected"
+	)
 end
 
 if PacketRemote then
@@ -994,15 +949,7 @@ PacketsBox:AddToggle("RP_PacketLagToggle", {
 	Tooltip = "Only use if you know what you're doing!",
 	Callback = function(enabled)
 		Config.PacketLagServer = enabled
-
-		if enabled then
-			Notify(
-				PacketRemote and "Packet-Lag toggle enabled. Local sender is active." or "Packet-Lag toggle enabled, but the remote was not found.",
-				4
-			)
-		else
-			Notify("Packet-Lag toggle disabled. Local sender stopped.", 4)
-		end
+		Config.LocalPacketLagNotified = false
 
 		if not enabled or not PacketRemote then
 			return
