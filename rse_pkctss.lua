@@ -1,6 +1,5 @@
 local env = getgenv and getgenv() or _G
 local wasAddonRunning = env.ResonancePacketsAddonRunning == true
-local hostWasRunning = env.ResonancePacketsRunning == true
 
 local function isGuiObject(value)
 	return typeof(value) == "Instance" and value:IsA("GuiObject") and value.Parent ~= nil
@@ -59,19 +58,14 @@ if previousUnload then
 end
 env.ResonancePacketsUnload = nil
 
--- Older add-on builds overwrote the host's running flag while unloading.
-if hostWasRunning then
-	env.ResonancePacketsRunning = true
-end
-
 env.ResonancePacketsAddonRunning = false
 env.ResonancePacketsAddonStarting = true
 
--- Reso 2.9 sets ResonancePacketsRunning when its main script starts.
--- Wait up to 1.5 seconds for that flag and the host UI library.
+-- Detect the host Reso by its live ScreenGui and main window, not by a
+-- running flag that may be absent or belong to a different script version.
+-- Wait up to 1.5 seconds for the host UI library to appear.
 local detectionDeadline = os.clock() + 1.5
-while (env.ResonancePacketsRunning ~= true or not isResonanceLibrary(hostLibrary))
-	and os.clock() < detectionDeadline do
+while not isResonanceLibrary(hostLibrary) and os.clock() < detectionDeadline do
 	if not isResonanceLibrary(hostLibrary)
 		and not wasAddonRunning
 		and isResonanceLibrary(env.Library) then
@@ -80,7 +74,7 @@ while (env.ResonancePacketsRunning ~= true or not isResonanceLibrary(hostLibrary
 	task.wait(0.05)
 end
 
-if env.ResonancePacketsRunning ~= true or not isResonanceLibrary(hostLibrary) then
+if not isResonanceLibrary(hostLibrary) then
 	env.ResonancePacketsAddonRunning = false
 	env.ResonancePacketsAddonStarting = false
 	warn("[Resonance Packets] Resonance not loaded")
