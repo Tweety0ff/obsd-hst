@@ -24,7 +24,7 @@ end
 
 local lib = loadFromRepo("Library.lua")
 
--- Resizing is implemented in the extracted panel inside Library.lua.\nlocal lib2 = loadFromRepo("addons/ThemeManager.lua")
+-- Resizing is implemented in the extracted panel inside Library.lua.\nlocal lib2 = loadFromRepo("addons/ThemeManager.lua") or env.ObsidianThemeManager
 
 -- polyfill if repo Library is not updated yet
 if type(lib.CreatePanel) ~= "function" then
@@ -446,21 +446,26 @@ local defaultPos = UDim2.fromOffset(
 	math.floor(cam.ViewportSize.Y * 0.5 - 140)
 )
 
-lib2:SetLibrary(lib)
-lib2:SetFolder("ResonancePackets")
-pcall(function()
-	lib2:SetDefaultTheme({
-		FontColor = Color3.fromRGB(217, 224, 238),
-		MainColor = Color3.fromRGB(48, 45, 65),
-		AccentColor = Color3.fromRGB(245, 194, 231),
-		BackgroundColor = Color3.fromRGB(30, 30, 46),
-		OutlineColor = Color3.fromRGB(87, 82, 104),
-		FontFace = "Code",
-	})
-end)
-pcall(function()
-	lib2:ApplyTheme("Catppuccin")
-end)
+if type(lib2) == "table" then
+	local themeOk, themeErr = pcall(function()
+		lib2:SetLibrary(lib)
+		lib2:SetFolder("ResonancePackets")
+		lib2:SetDefaultTheme({
+			FontColor = Color3.fromRGB(217, 224, 238),
+			MainColor = Color3.fromRGB(48, 45, 65),
+			AccentColor = Color3.fromRGB(245, 194, 231),
+			BackgroundColor = Color3.fromRGB(30, 30, 46),
+			OutlineColor = Color3.fromRGB(87, 82, 104),
+			FontFace = "Code",
+		})
+		lib2:ApplyTheme("Catppuccin")
+	end)
+	if not themeOk then
+		warn("[Resonance] ThemeManager setup skipped: " .. tostring(themeErr))
+	end
+else
+	warn("[Resonance] ThemeManager did not return a module; continuing with library defaults.")
+end
 
 local Panel = lib:CreatePanel({
 	Title = "Packets",
