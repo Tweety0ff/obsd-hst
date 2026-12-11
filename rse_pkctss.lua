@@ -1,5 +1,13 @@
 local env = getgenv and getgenv() or _G
 if env.ResonancePacketsModule then
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = "Resonance Packets",
+			Text = "You can't execute the script two times! Unload if you want to restart the script.",
+			Duration = 3,
+			Icon = "rbxassetid://79685990879972",
+		})
+	end)
 	return
 end
 env.ResonancePacketsModule = true
