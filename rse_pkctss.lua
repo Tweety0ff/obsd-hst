@@ -86,221 +86,10 @@ print("[Resonance Packets] Resonance loaded")
 
 env.ResonancePacketsAddonRunning = true
 
-local repo = "https://raw.githubusercontent.com/Tweety0ff/obsd-hst/main/"
-
-local function loadFromRepo(path)
-	local source = game:HttpGet(repo .. path)
-	local chunk, err = loadstring(source)
-	assert(chunk, err or ("failed to load " .. path))
-	return chunk()
-end
-
-local lib = loadFromRepo("Library.lua")
-env.ResonancePacketsLibrary = lib
-env.ResonancePacketsScreenGui = lib.ScreenGui
-
-local UI_CONFIG = {
-	ResizeHandleWidth = 22,
-	ResizeHandleHeight = 22,
-	ResizeHandleScale = 1,
-	Scalable = false,
-	PanelScale = 1,
-	DefaultPanelWidth = 335,
-	DefaultPanelHeight = 208,
-	MinimumPanelWidth = 320,
-	MinimumPanelHeight = 193,
-}
-
-lib.ResizeHandleSize = Vector2.new(UI_CONFIG.ResizeHandleWidth, UI_CONFIG.ResizeHandleHeight)
-lib.ResizeHandleScale = UI_CONFIG.ResizeHandleScale
-lib.Scalable = UI_CONFIG.Scalable
-lib.PanelScale = UI_CONFIG.PanelScale
-
-local lib2 = loadFromRepo("addons/ThemeManager.lua") or env.ObsidianThemeManager
-
-if type(lib.CreatePanel) ~= "function" then
-	function lib:CreatePanel(PanelInfo)
-		PanelInfo = PanelInfo or {}
-		local Title = PanelInfo.Title or "Panel"
-		local Size = PanelInfo.Size or UDim2.fromOffset(460, 298)
-		local MinSize = PanelInfo.MinSize or Vector2.new(320, 193)
-		local CornerRadius = PanelInfo.CornerRadius or 15
-		local Position = PanelInfo.Position
-
-		lib.OriginalMinSize = MinSize
-		lib.MinSize = MinSize
-
-		local Window = lib:CreateWindow({
-			Title = Title,
-			Footer = PanelInfo.Footer or "",
-			Center = Position == nil,
-			Position = Position,
-			Size = Size,
-			AutoShow = false,
-			EnableSidebarResize = false,
-			UnlockMouseWhileOpen = PanelInfo.UnlockMouseWhileOpen ~= false,
-			ShowCustomCursor = PanelInfo.ShowCustomCursor ~= false,
-			Icon = PanelInfo.Icon,
-			IconSize = PanelInfo.IconSize or UDim2.fromOffset(28, 28),
-			CornerRadius = CornerRadius,
-			Compact = true,
-			GlobalSearch = false,
-			Animations = PanelInfo.Animations or {
-				ToggleWindow = false,
-				TabSwitch = false,
-				Dropdown = true,
-				Groupbox = true,
-				KeyPicker = true,
-			},
-		})
-
-		if Window.SetCornerRadius then
-			pcall(function()
-				Window:SetCornerRadius(CornerRadius)
-			end)
-		end
-		if Window.MainFrame then
-			Window.MainFrame.Visible = false
-		end
-
-		local Panel = {
-			Window = Window,
-			MainFrame = Window.MainFrame,
-			Box = nil,
-			Float = nil,
-			Open = true,
-			MinSize = MinSize,
-		}
-
-		function Panel:AddTab(...)
-			return Window:AddTab(...)
-		end
-
-		local function GetFloat()
-			return Panel.Box and Panel.Box.PopOutFloat
-		end
-
-		function Panel:SetOpen(Visible)
-			Panel.Open = Visible == true
-			local Float = GetFloat()
-			if Float then
-				Float.Visible = Panel.Open
-			end
-			lib.Toggled = Panel.Open
-		end
-
-		function Panel:Toggle()
-			Panel:SetOpen(not Panel.Open)
-		end
-
-		function Panel:Commit(Box, FloatPosition)
-			assert(Box, "Panel:Commit requires a groupbox")
-			Panel.Box = Box
-			if Box.SetPoppedOut then
-				Box:SetPoppedOut(true, FloatPosition or Position)
-			end
-			task.wait()
-			local Float = GetFloat()
-			Panel.Float = Float
-
-			if Window.MainFrame then
-				pcall(function()
-					Window.MainFrame:Destroy()
-				end)
-				Window.MainFrame = nil
-				Panel.MainFrame = nil
-			end
-			pcall(function()
-				local Sg = lib.ScreenGui
-				if not Sg then
-					return
-				end
-				for _, Child in ipairs(Sg:GetChildren()) do
-					if Child:IsA("GuiObject") and (Child.Name == "Main" or Child.Name == "KeybindFrame") then
-						Child:Destroy()
-					end
-				end
-			end)
-
-			if Float then
-				Float.Visible = true
-				lib.MinSize = Panel.MinSize
-				lib.OriginalMinSize = Panel.MinSize
-
-				local w = math.max(Panel.MinSize.X, (Size and Size.X.Offset) or 460)
-				local h = math.max(Panel.MinSize.Y, (Size and Size.Y.Offset) or 340)
-				Float.AutomaticSize = Enum.AutomaticSize.None
-				Float.Size = UDim2.fromOffset(w, h)
-				Float.Active = true
-				Float.ClipsDescendants = false
-
-				if Box.Holder then
-					pcall(function() Box.Holder.Size = UDim2.new(1, 0, 1, 0) end)
-				end
-				if Box.BoxHolder then
-					pcall(function() Box.BoxHolder.Size = UDim2.new(1, 0, 1, 0) end)
-				end
-
-				local UIS = game:GetService("UserInputService")
-				local resizing = false
-				local resizeMode, startMouse, startSize
-				local function makeEdge(name, position, edgeSize, mode, cursor)
-					local edge = Instance.new("TextButton")
-					edge.Name = name
-					edge.Position = position
-					edge.Size = edgeSize
-					edge.BackgroundTransparency = 1
-					edge.BorderSizePixel = 0
-					edge.Text = ""
-					edge.AutoButtonColor = false
-					edge.Active = true
-					edge.ZIndex = 200
-					edge.Parent = Float
-					edge.InputBegan:Connect(function(input)
-						if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
-						resizing = true
-						resizeMode = mode
-						startMouse = input.Position
-						startSize = Float.AbsoluteSize
-					end)
-					return edge
-				end
-				makeEdge("ResizeRightEdge", UDim2.new(1, -7, 0, 8), UDim2.new(0, 7, 1, -16), "X")
-				makeEdge("ResizeBottomEdge", UDim2.new(0, 8, 1, -7), UDim2.new(1, -16, 0, 7), "Y")
-				makeEdge("ResizeCorner", UDim2.new(1, -14, 1, -14), UDim2.fromOffset(14, 14), "Both")
-
-				lib:GiveSignal(UIS.InputEnded:Connect(function(input)
-					if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-						resizing = false
-						resizeMode = nil
-					end
-				end))
-				lib:GiveSignal(UIS.InputChanged:Connect(function(input)
-					if not resizing or not Float.Visible then return end
-					if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
-					local delta = input.Position - startMouse
-					local width, height = startSize.X, startSize.Y
-					if resizeMode == "X" or resizeMode == "Both" then width = math.max(Panel.MinSize.X, startSize.X + delta.X) end
-					if resizeMode == "Y" or resizeMode == "Both" then height = math.max(Panel.MinSize.Y, startSize.Y + delta.Y) end
-					Float.Size = UDim2.fromOffset(width, height)
-					if Box.Holder then pcall(function() Box.Holder.Size = UDim2.new(1, 0, 1, 0) end) end
-					if Box.BoxHolder then pcall(function() Box.BoxHolder.Size = UDim2.new(1, 0, 1, 0) end) end
-					if Box.Resize then pcall(function() Box:Resize(true) end) end
-				end))
-			end
-			Panel:SetOpen(true)
-
-			return Panel
-		end
-
-		return Panel
-	end
-end
-
-local options = lib.Options
-local toggles = lib.Toggles
+local lib = hostLibrary
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
 local UserInputService = game:GetService("UserInputService")
@@ -308,7 +97,8 @@ local localPlayer = Players.LocalPlayer
 
 if game.PlaceId ~= 6961824067 then
 	env.ResonancePacketsAddonRunning = false
-		return
+	env.ResonancePacketsModule = nil
+	return
 end
 
 local isUnloading = false
@@ -465,144 +255,291 @@ local function SendOnePacket()
 	PacketRemote:FireServer(prefix .. string.rep("0", size))
 end
 
-lib.ForceCheckbox = true
-lib.CornerRadius = 15
-
-local POS_FOLDER = "ResonancePackets"
-local POS_FILE = POS_FOLDER .. "/window_pos.json"
-
-local function ensurePosFolder()
-	if isfolder and makefolder and not isfolder(POS_FOLDER) then
-		makefolder(POS_FOLDER)
-	end
+local function normalizeUiText(value)
+	return string.lower((tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", "")))
 end
 
-local function loadWindowState()
-		local loadedPos = typeof(env.ResonancePacketsWindowPos) == "UDim2" and env.ResonancePacketsWindowPos or nil
-	local loadedSize = typeof(env.ResonancePacketsWindowSize) == "Vector2" and env.ResonancePacketsWindowSize or nil
-	local stateData = nil
+local function findNativePacketsTab()
+	local tabs = hostLibrary.Tabs
+	if type(tabs) ~= "table" then
+		return nil
+	end
 
-	if readfile and isfile and isfile(POS_FILE) then
-		local ok, data = pcall(function()
-			return HttpService:JSONDecode(readfile(POS_FILE))
-		end)
-		if ok and typeof(data) == "table" then
-			stateData = data
-			if not loadedPos and typeof(data.X) == "number" and typeof(data.Y) == "number" then
-				loadedPos = UDim2.new(data.XS or 0, data.X, data.YS or 0, data.Y)
-			end
-			if not loadedSize and typeof(data.W) == "number" and typeof(data.H) == "number" then
-				loadedSize = Vector2.new(data.W, data.H)
+	for _, mainTab in pairs(tabs) do
+		if type(mainTab) == "table" and type(mainTab.Tabboxes) == "table" then
+			for _, tabbox in pairs(mainTab.Tabboxes) do
+				if type(tabbox) == "table" and type(tabbox.Tabs) == "table" then
+					for _, subTab in pairs(tabbox.Tabs) do
+						if type(subTab) == "table" and type(subTab.Elements) == "table" then
+							local name = normalizeUiText(subTab.Name)
+							local labels = {}
+							for _, element in ipairs(subTab.Elements) do
+								local label = normalizeUiText(element and element.Text)
+								if label ~= "" then
+									labels[label] = true
+								end
+							end
+
+							local hasPacketControls = labels["packet-lag server"] and labels["send one packet"]
+							local isPacketCategory = name == "packets" or name == "packet lag" or name == "packetlag"
+							if hasPacketControls and isPacketCategory then
+								local target = tabbox.Holder or tabbox.TabboxHolder or tabbox.BoxHolder
+								if isGuiObject(target) and isGuiObject(subTab.Container) then
+									return subTab, tabbox, mainTab, target
+								end
+							end
+						end
+					end
+				end
 			end
 		end
 	end
 
-	local previousDefaultWidth = tonumber(env.ResonancePacketsWindowDefaultWidth)
-		or (stateData and tonumber(stateData.DefaultPanelWidth))
-	local previousDefaultHeight = tonumber(env.ResonancePacketsWindowDefaultHeight)
-		or (stateData and tonumber(stateData.DefaultPanelHeight))
-	local widthChanged = previousDefaultWidth == nil or previousDefaultWidth ~= UI_CONFIG.DefaultPanelWidth
-	local heightChanged = previousDefaultHeight == nil or previousDefaultHeight ~= UI_CONFIG.DefaultPanelHeight
+	return nil
+end
 
-	if widthChanged or heightChanged then
-		local currentSize = loadedSize or Vector2.new(UI_CONFIG.DefaultPanelWidth, UI_CONFIG.DefaultPanelHeight)
-		loadedSize = Vector2.new(
-			widthChanged and UI_CONFIG.DefaultPanelWidth or currentSize.X,
-			heightChanged and UI_CONFIG.DefaultPanelHeight or currentSize.Y
-		)
-		env.ResonancePacketsWindowSize = loadedSize
+local nativePacketsTab
+local nativePacketsTabbox
+local nativeMainTab
+local nativePacketsTarget
+local originalPacketElements
+local originalPacketSnapshots
+local parkingFrame
+local injectionOverlay
+local overlayRenderConnection
+
+local function removeInjectionOverlay()
+	if overlayRenderConnection then
+		pcall(function()
+			overlayRenderConnection:Disconnect()
+		end)
+		overlayRenderConnection = nil
 	end
+	if injectionOverlay then
+		pcall(function()
+			injectionOverlay:Destroy()
+		end)
+		injectionOverlay = nil
+	end
+end
 
-	env.ResonancePacketsWindowDefaultWidth = UI_CONFIG.DefaultPanelWidth
-	env.ResonancePacketsWindowDefaultHeight = UI_CONFIG.DefaultPanelHeight
+local function restoreNativePacketsTab()
+	removeInjectionOverlay()
 
-	if stateData and (widthChanged or heightChanged) then
-		stateData.W = loadedSize and loadedSize.X or UI_CONFIG.DefaultPanelWidth
-		stateData.H = loadedSize and loadedSize.Y or UI_CONFIG.DefaultPanelHeight
-		stateData.DefaultPanelWidth = UI_CONFIG.DefaultPanelWidth
-		stateData.DefaultPanelHeight = UI_CONFIG.DefaultPanelHeight
-		if writefile then
+	if nativePacketsTab and originalPacketElements then
+		local currentElements = nativePacketsTab.Elements
+		if type(currentElements) == "table" then
+			for index = #currentElements, 1, -1 do
+				local element = currentElements[index]
+				if element and type(element.Destroy) == "function" then
+					pcall(function()
+						element:Destroy()
+					end)
+				end
+			end
+		end
+
+		nativePacketsTab.Elements = originalPacketElements
+		for _, snapshot in ipairs(originalPacketSnapshots or {}) do
+			local element = snapshot.Element
+			local holder = snapshot.Holder
+			if holder and holder.Parent then
+				pcall(function()
+					holder.Parent = snapshot.Parent or nativePacketsTab.Container
+					holder.LayoutOrder = snapshot.LayoutOrder
+				end)
+			end
+			if element and type(element.SetDisabled) == "function" then
+				pcall(function()
+					element:SetDisabled(snapshot.Disabled == true)
+				end)
+			end
+			if element and element.Type == "Toggle" and type(element.SetValue) == "function" then
+				pcall(function()
+					element:SetValue(snapshot.Value == true)
+				end)
+			end
+		end
+
+		if type(nativePacketsTab.Resize) == "function" then
 			pcall(function()
-				ensurePosFolder()
-				writefile(POS_FILE, HttpService:JSONEncode(stateData))
+				nativePacketsTab:Resize()
 			end)
 		end
 	end
 
-	return loadedPos, loadedSize
-end
-
-local function saveWindowState(pos, size)
-	if typeof(pos) == "UDim2" then env.ResonancePacketsWindowPos = pos end
-	if typeof(size) == "Vector2" then env.ResonancePacketsWindowSize = size end
-	if not writefile then return end
-	ensurePosFolder()
-	pcall(function()
-		local old = {}
-		if readfile and isfile and isfile(POS_FILE) then
-			local ok, decoded = pcall(function() return HttpService:JSONDecode(readfile(POS_FILE)) end)
-			if ok and typeof(decoded) == "table" then old = decoded end
-		end
-		if typeof(pos) == "UDim2" then
-			old.X, old.Y, old.XS, old.YS = pos.X.Offset, pos.Y.Offset, pos.X.Scale, pos.Y.Scale
-		end
-		if typeof(size) == "Vector2" then old.W, old.H = size.X, size.Y end
-		old.DefaultPanelWidth = UI_CONFIG.DefaultPanelWidth
-		old.DefaultPanelHeight = UI_CONFIG.DefaultPanelHeight
-		env.ResonancePacketsWindowDefaultWidth = UI_CONFIG.DefaultPanelWidth
-		env.ResonancePacketsWindowDefaultHeight = UI_CONFIG.DefaultPanelHeight
-		writefile(POS_FILE, HttpService:JSONEncode(old))
-	end)
-end
-local savedPos, savedSize = loadWindowState()
-local cam = workspace.CurrentCamera
-local defaultPos = UDim2.fromOffset(
-	math.floor(cam.ViewportSize.X * 0.5 - 180),
-	math.floor(cam.ViewportSize.Y * 0.5 - 149)
-)
-
-if type(lib2) == "table" then
-	local themeOk, themeErr = pcall(function()
-		lib2:SetLibrary(lib)
-		lib2:SetFolder("ResonancePackets")
-		lib2:SetDefaultTheme({
-			FontColor = Color3.fromRGB(217, 224, 238),
-			MainColor = Color3.fromRGB(48, 45, 65),
-			AccentColor = Color3.fromRGB(245, 194, 231),
-			BackgroundColor = Color3.fromRGB(30, 30, 46),
-			OutlineColor = Color3.fromRGB(87, 82, 104),
-			FontFace = "Code",
-		})
-		lib2:ApplyTheme("Catppuccin")
-	end)
-	if not themeOk then
-		warn("[Resonance Packets] ThemeManager setup skipped: " .. tostring(themeErr))
+	if parkingFrame then
+		pcall(function()
+			parkingFrame:Destroy()
+		end)
+		parkingFrame = nil
 	end
-else
-	warn("[Resonance Packets] ThemeManager did not return a module; continuing with library defaults.")
+
+	originalPacketElements = nil
+	originalPacketSnapshots = nil
 end
 
-local Panel = lib:CreatePanel({
-	Title = "Packets",
-	CornerRadius = 15,
-	Size = UDim2.fromOffset(savedSize and savedSize.X or UI_CONFIG.DefaultPanelWidth, savedSize and savedSize.Y or UI_CONFIG.DefaultPanelHeight),
-	MinSize = Vector2.new(UI_CONFIG.MinimumPanelWidth, UI_CONFIG.MinimumPanelHeight),
-	Position = savedPos or defaultPos,
-	UnlockMouseWhileOpen = true,
-	ShowCustomCursor = false,
-	Icon = 79685990879972,
-})
+local function createInjectionOverlay(target)
+	local deadline = os.clock() + 1.5
+	repeat
+		task.wait()
+	until (target.AbsoluteSize.X > 0 and target.AbsoluteSize.Y > 0) or os.clock() >= deadline
 
-local PacketsTab = Panel:AddTab("<b>Packets</b>", "package", "Packet lag tools")
+	assert(target.AbsoluteSize.X > 0 and target.AbsoluteSize.Y > 0, "Packets category has no visible size")
+	assert(isGuiObject(hostMainFrame), "Resonance main frame is unavailable")
 
-local PacketsBox = PacketsTab:AddGroupbox({
-	Side = 1,
-	Name = "Packets",
-	IconName = "package",
-	PopOut = true,
-})
+	local scheme = hostLibrary.Scheme or {}
+	local backgroundColor = typeof(scheme.BackgroundColor) == "Color3" and scheme.BackgroundColor or Color3.fromRGB(42, 39, 58)
+	local fontColor = typeof(scheme.FontColor) == "Color3" and scheme.FontColor or Color3.fromRGB(217, 224, 238)
+	local outlineColor = typeof(scheme.OutlineColor) == "Color3" and scheme.OutlineColor or Color3.fromRGB(87, 82, 104)
+	local maxZIndex = 100
+	for _, descendant in ipairs(target:GetDescendants()) do
+		if descendant:IsA("GuiObject") then
+			maxZIndex = math.max(maxZIndex, descendant.ZIndex)
+		end
+	end
 
-PacketsBox:AddToggle("PacketLagToggle", {
+	local overlay = Instance.new("TextButton")
+	overlay.Name = "ResonancePacketsInjectionOverlay"
+	overlay.AnchorPoint = Vector2.zero
+	overlay.BackgroundColor3 = backgroundColor
+	overlay.BackgroundTransparency = 0.24
+	overlay.BorderSizePixel = 0
+	overlay.AutoButtonColor = false
+	overlay.Active = true
+	overlay.Modal = true
+	overlay.Font = Enum.Font.Code
+	overlay.Text = "Injecting, please wait..."
+	overlay.TextColor3 = fontColor
+	overlay.TextSize = 14
+	overlay.TextTransparency = 0
+	overlay.TextWrapped = true
+	overlay.TextXAlignment = Enum.TextXAlignment.Center
+	overlay.TextYAlignment = Enum.TextYAlignment.Center
+	overlay.ZIndex = maxZIndex + 25
+	overlay.Parent = hostMainFrame
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 9)
+	corner.Parent = overlay
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = outlineColor
+	stroke.Transparency = 0.12
+	stroke.Parent = overlay
+
+	local minimumHeight = target.AbsoluteSize.Y
+	local function updateOverlay()
+		if not overlay.Parent or not target.Parent or not hostMainFrame.Parent then
+			return
+		end
+		local relativePosition = target.AbsolutePosition - hostMainFrame.AbsolutePosition
+		overlay.Position = UDim2.fromOffset(relativePosition.X, relativePosition.Y)
+		overlay.Size = UDim2.fromOffset(target.AbsoluteSize.X, math.max(minimumHeight, target.AbsoluteSize.Y))
+	end
+
+	updateOverlay()
+	overlayRenderConnection = RunService.RenderStepped:Connect(updateOverlay)
+	injectionOverlay = overlay
+end
+
+local function injectIntoNativePacketsTab()
+	local deadline = os.clock() + 4
+	repeat
+		nativePacketsTab, nativePacketsTabbox, nativeMainTab, nativePacketsTarget = findNativePacketsTab()
+		if nativePacketsTab then
+			break
+		end
+		task.wait(0.1)
+	until os.clock() >= deadline
+
+	assert(nativePacketsTab, "Could not find Resonance's native Packets category")
+	assert(type(nativePacketsTab.AddToggle) == "function", "Native Packets tab does not expose AddToggle")
+	assert(type(nativePacketsTab.AddButton) == "function", "Native Packets tab does not expose AddButton")
+	assert(type(nativePacketsTab.AddSlider) == "function", "Native Packets tab does not expose AddSlider")
+	assert(type(nativePacketsTab.AddInput) == "function", "Native Packets tab does not expose AddInput")
+	assert(type(nativePacketsTab.Elements) == "table" and #nativePacketsTab.Elements > 0, "Native Packets tab is empty")
+
+	if nativeMainTab and type(nativeMainTab.Show) == "function" then
+		pcall(function()
+			nativeMainTab:Show()
+		end)
+	end
+	if type(nativePacketsTab.Show) == "function" then
+		pcall(function()
+			nativePacketsTab:Show()
+		end)
+	end
+	task.wait(0.12)
+
+	local snapshots = {}
+	for index, element in ipairs(nativePacketsTab.Elements) do
+		assert(type(element) == "table" and isGuiObject(element.Holder), "A native Packets control cannot be safely moved")
+		snapshots[index] = {
+			Element = element,
+			Holder = element.Holder,
+			Parent = element.Holder.Parent,
+			LayoutOrder = element.Holder.LayoutOrder,
+			Disabled = element.Disabled,
+			Value = element.Value,
+		}
+	end
+
+	originalPacketElements = nativePacketsTab.Elements
+	originalPacketSnapshots = snapshots
+	createInjectionOverlay(nativePacketsTarget)
+
+	parkingFrame = Instance.new("Frame")
+	parkingFrame.Name = "ResonancePacketsOriginalControls"
+	parkingFrame.BackgroundTransparency = 1
+	parkingFrame.Size = UDim2.fromOffset(0, 0)
+	parkingFrame.Visible = false
+	parkingFrame.Parent = hostMainFrame
+
+	nativePacketsTab.Elements = {}
+	for _, snapshot in ipairs(snapshots) do
+		local element = snapshot.Element
+		if element.Type == "Toggle" and element.Value == true and type(element.SetValue) == "function" then
+			pcall(function()
+				element:SetValue(false)
+			end)
+		end
+		if type(element.SetDisabled) == "function" then
+			pcall(function()
+				element:SetDisabled(true)
+			end)
+		end
+		snapshot.Holder.Parent = parkingFrame
+		task.wait(0.045)
+	end
+
+	if type(nativePacketsTab.Resize) == "function" then
+		pcall(function()
+			nativePacketsTab:Resize()
+		end)
+	end
+end
+
+local injectionOk, injectionError = pcall(injectIntoNativePacketsTab)
+if not injectionOk then
+	pcall(restoreNativePacketsTab)
+	env.ResonancePacketsAddonRunning = false
+	env.ResonancePacketsModule = nil
+	for _, conn in ipairs(connections) do
+		pcall(function()
+			conn:Disconnect()
+		end)
+	end
+	table.clear(connections)
+	warn("[Resonance Packets] GUI injection failed: " .. tostring(injectionError))
+	return
+end
+
+local PacketsTab = nativePacketsTab
+local PacketsBox = PacketsTab
+
+local buildOk, buildError = pcall(function()
+PacketsBox:AddToggle("RP_PacketLagToggle", {
 	Text = "Packet-Lag Server",
 	Default = false,
 	Risky = true,
@@ -630,7 +567,7 @@ PacketsBox:AddToggle("PacketLagToggle", {
 			end
 		end)
 	end,
-}):AddKeyPicker("PacketLagKey", {
+}):AddKeyPicker("RP_PacketLagKey", {
 	Text = "Packet-Lag Server",
 	Default = nil,
 	Mode = "Toggle",
@@ -647,7 +584,7 @@ PacketsBox:AddButton({
 	Func = function()
 		SendOnePacket()
 	end,
-}):AddKeyPicker("OnePacketKey", {
+}):AddKeyPicker("RP_OnePacketKey", {
 	Text = "Packet Once",
 	Default = nil,
 	Mode = "Press",
@@ -656,7 +593,7 @@ PacketsBox:AddButton({
 
 PacketsBox:AddDivider()
 
-PacketsBox:AddSlider("PacketLagSlider", {
+PacketsBox:AddSlider("RP_PacketLagSlider", {
 	Text = "Packet Size",
 	Default = 0.35,
 	Min = 0.01,
@@ -669,7 +606,7 @@ PacketsBox:AddSlider("PacketLagSlider", {
 	end,
 })
 
-PacketsBox:AddSlider("PacketLagSlider2", {
+PacketsBox:AddSlider("RP_PacketLagSlider2", {
 	Text = "Sending Delay",
 	Default = 0.1,
 	Min = 0,
@@ -682,7 +619,7 @@ PacketsBox:AddSlider("PacketLagSlider2", {
 	end,
 })
 
-PacketsBox:AddInput("CustomPacketPrefix", {
+PacketsBox:AddInput("RP_CustomPacketPrefix", {
 	Text = "Custom Prefix",
 	Default = "RSC | ",
 	Tooltip = "If exploiters have a packet detector, this prefix will show up for them if the detector shows the text",
@@ -692,69 +629,29 @@ PacketsBox:AddInput("CustomPacketPrefix", {
 	end,
 })
 
-local activeFloat = nil
-
-task.defer(function()
-	task.wait(0.05)
-	Panel:Commit(PacketsBox, savedPos or defaultPos)
-
-	local function getResonanceVisible()
-		if not isScreenGui(hostGui) or not hostGui.Enabled then
-			return false
-		end
-		if isGuiObject(hostMainFrame) then
-			return hostMainFrame.Visible
-		end
-		return hostLibrary.Toggled == true
-	end
-
-	local function syncPanelVisibility()
-		if not isUnloading then
-			Panel:SetOpen(getResonanceVisible())
-		end
-	end
-
-	track(hostMainFrame:GetPropertyChangedSignal("Visible"):Connect(syncPanelVisibility))
-	track(hostGui:GetPropertyChangedSignal("Enabled"):Connect(syncPanelVisibility))
-	track(hostGui.AncestryChanged:Connect(function(_, parent)
-		if parent == nil then
-			warn("[Resonance Packets] Resonance not loaded")
-			Panel:SetOpen(false)
-		end
-	end))
-	syncPanelVisibility()
-
-	local float = Panel.Float
-	if float then
-		activeFloat = float
-		local saveToken = 0
-		local function queueWindowSave()
-			if isUnloading then return end
-			saveToken += 1
-			local token = saveToken
-			task.delay(0.3, function()
-				if isUnloading or token ~= saveToken or not float.Parent then return end
-				saveWindowState(float.Position, Vector2.new(float.Size.X.Offset, float.Size.Y.Offset))
-			end)
-		end
-		track(float:GetPropertyChangedSignal("Position"):Connect(queueWindowSave))
-		track(float:GetPropertyChangedSignal("Size"):Connect(queueWindowSave))
-		queueWindowSave()
-	end
 end)
+
+removeInjectionOverlay()
+if not buildOk then
+	isUnloading = true
+	Config.PacketLagServer = false
+	env.ResonancePacketsAddonRunning = false
+	for _, conn in ipairs(connections) do
+		pcall(function()
+			conn:Disconnect()
+		end)
+	end
+	table.clear(connections)
+	table.clear(PacketData)
+	pcall(restoreNativePacketsTab)
+	env.ResonancePacketsModule = nil
+	warn("[Resonance Packets] Control creation failed: " .. tostring(buildError))
+	return
+end
 
 local function fullUnload()
 	if isUnloading then
 		return
-	end
-
-	if activeFloat and activeFloat.Parent then
-		pcall(function()
-			saveWindowState(
-				activeFloat.Position,
-				Vector2.new(activeFloat.Size.X.Offset, activeFloat.Size.Y.Offset)
-			)
-		end)
 	end
 
 	isUnloading = true
@@ -769,17 +666,22 @@ local function fullUnload()
 	table.clear(connections)
 	table.clear(PacketData)
 
-	pcall(function()
-		if lib and lib.Unload then
-			lib:Unload()
-		end
-	end)
+	pcall(restoreNativePacketsTab)
 
 	env.ResonancePacketsUnload = nil
+	env.ResonancePacketsModule = nil
 end
 
 env.ResonancePacketsUnload = fullUnload
 
-lib:OnUnload(function()
-	fullUnload()
-end)
+track(hostGui.AncestryChanged:Connect(function(_, parent)
+	if parent == nil then
+		fullUnload()
+	end
+end))
+
+if type(hostLibrary.OnUnload) == "function" then
+	pcall(function()
+		hostLibrary:OnUnload(fullUnload)
+	end)
+end
