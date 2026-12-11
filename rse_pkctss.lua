@@ -417,16 +417,18 @@ local function ensurePosFolder()
 end
 
 local function loadWindowState()
-	-- Use executor memory when available, but still read the file to fill any
-	-- missing value (for example: position exists in getgenv, size only on disk).
+	-- Load the saved position and size, then migrate an existing saved height
+	-- once so older installations also receive the shorter panel.
 	local loadedPos = typeof(env.ResonanceWindowPos) == "UDim2" and env.ResonanceWindowPos or nil
 	local loadedSize = typeof(env.ResonanceWindowSize) == "Vector2" and env.ResonanceWindowSize or nil
+	local stateData = nil
 
 	if readfile and isfile and isfile(POS_FILE) then
 		local ok, data = pcall(function()
 			return HttpService:JSONDecode(readfile(POS_FILE))
 		end)
 		if ok and typeof(data) == "table" then
+			stateData = data
 			if not loadedPos and typeof(data.X) == "number" and typeof(data.Y) == "number" then
 				loadedPos = UDim2.new(data.XS or 0, data.X, data.YS or 0, data.Y)
 			end
@@ -434,6 +436,25 @@ local function loadWindowState()
 				loadedSize = Vector2.new(data.W, data.H)
 			end
 		end
+	end
+
+	local heightRevision = stateData and tonumber(stateData.HeightRevision) or 0
+	if heightRevision < 1 then
+		if loadedSize then
+			loadedSize = Vector2.new(loadedSize.X, math.max(UI_CONFIG.MinimumPanelHeight, math.floor(loadedSize.Y * 8 / 9 + 0.5)))
+			env.ResonanceWindowSize = loadedSize
+		end
+		if stateData then
+			stateData.H = loadedSize and loadedSize.Y or (typeof(stateData.H) == "number" and math.max(UI_CONFIG.MinimumPanelHeight, math.floor(stateData.H * 8 / 9 + 0.5)) or nil)
+			stateData.HeightRevision = 1
+			if writefile then
+				pcall(function()
+					ensurePosFolder()
+					writefile(POS_FILE, HttpService:JSONEncode(stateData))
+				end)
+			end
+		end
+		env.ResonanceWindowHeightRevision = 1
 	end
 
 	return loadedPos, loadedSize
