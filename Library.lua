@@ -2591,24 +2591,17 @@ function Library:MakeDraggable(
     end)
 end
 
-function Library:MakeResizable(UI: GuiObject, Callback: (() -> ())?)
+function Library:MakeResizable(UI: GuiObject, DragFrameOrCallback: any, Callback: (() -> ())?)
+    -- Keep compatibility with the library's original signature:
+    -- MakeResizable(UI, DragFrame, Callback), while allowing MakeResizable(UI, Callback).
+    local ResizeCallback = if typeof(DragFrameOrCallback) == "function" then DragFrameOrCallback else Callback
     local Resizing = false
     local StartMouse = Vector2.zero
     local StartSize = Vector2.zero
-    local StartPosition = UDim2.new()
     local ActiveScale = 1
-    local ResizeEdges = {
-        Left = false,
-        Right = false,
-        Top = false,
-        Bottom = false,
-    }
 
     local function StopResize()
         Resizing = false
-        for Edge in ResizeEdges do
-            ResizeEdges[Edge] = false
-        end
     end
 
     local InputBegan = UserInputService.InputBegan:Connect(function(Input)
@@ -2623,38 +2616,32 @@ function Library:MakeResizable(UI: GuiObject, Callback: (() -> ())?)
         local Pointer = Vector2.new(Input.Position.X, Input.Position.Y)
         local AbsolutePosition = UI.AbsolutePosition
         local AbsoluteSize = UI.AbsoluteSize
-        local LocalX = Pointer.X - AbsolutePosition.X
-        local LocalY = Pointer.Y - AbsolutePosition.Y
+        local LocalPoint = Pointer - AbsolutePosition
 
-        if LocalX < 0 or LocalY < 0 or LocalX > AbsoluteSize.X or LocalY > AbsoluteSize.Y then
+        if LocalPoint.X < 0 or LocalPoint.Y < 0
+            or LocalPoint.X > AbsoluteSize.X or LocalPoint.Y > AbsoluteSize.Y then
             return
         end
 
         local UIScale = UI:FindFirstChildOfClass("UIScale")
-        ActiveScale = (UIScale and UIScale.Scale) or Library.DPIScale or 1
-        ActiveScale = math.max(ActiveScale, 0.001)
-        local Border = math.max(10, 14 * ActiveScale)
+        ActiveScale = math.max((UIScale and UIScale.Scale) or Library.DPIScale or 1, 0.001)
 
-        ResizeEdges.Left = LocalX <= Border
-        ResizeEdges.Right = LocalX >= AbsoluteSize.X - Border
-        ResizeEdges.Top = LocalY <= Border
-        ResizeEdges.Bottom = LocalY >= AbsoluteSize.Y - Border
-
-        if not (ResizeEdges.Left or ResizeEdges.Right or ResizeEdges.Top or ResizeEdges.Bottom) then
-            StopResize()
+        -- Match Resonance's original 22x22 resize grip in the bottom-right corner.
+        -- The whole sides and the other corners remain normal interactive area.
+        local CornerSize = 22 * ActiveScale
+        if LocalPoint.X < AbsoluteSize.X - CornerSize
+            or LocalPoint.Y < AbsoluteSize.Y - CornerSize then
             return
         end
 
         local TopFloat = GetTopFloatAt(Pointer)
         if TopFloat and TopFloat ~= UI then
-            StopResize()
             return
         end
 
         Resizing = true
         StartMouse = Pointer
         StartSize = AbsoluteSize / ActiveScale
-        StartPosition = UI.Position
     end)
 
     local InputChanged = UserInputService.InputChanged:Connect(function(Input)
@@ -2669,35 +2656,13 @@ function Library:MakeResizable(UI: GuiObject, Callback: (() -> ())?)
         local Pointer = Vector2.new(Input.Position.X, Input.Position.Y)
         local Delta = (Pointer - StartMouse) / ActiveScale
         local Minimum = Library.MinSize or Vector2.new(320, 220)
-        local Width = StartSize.X
-        local Height = StartSize.Y
-        local PositionX = StartPosition.X.Offset
-        local PositionY = StartPosition.Y.Offset
-
-        if ResizeEdges.Left then
-            Width = math.max(Minimum.X, StartSize.X - Delta.X)
-            PositionX += (StartSize.X - Width) * (1 - UI.AnchorPoint.X)
-        elseif ResizeEdges.Right then
-            Width = math.max(Minimum.X, StartSize.X + Delta.X)
-        end
-
-        if ResizeEdges.Top then
-            Height = math.max(Minimum.Y, StartSize.Y - Delta.Y)
-            PositionY += (StartSize.Y - Height) * (1 - UI.AnchorPoint.Y)
-        elseif ResizeEdges.Bottom then
-            Height = math.max(Minimum.Y, StartSize.Y + Delta.Y)
-        end
+        local Width = math.max(Minimum.X, StartSize.X + Delta.X)
+        local Height = math.max(Minimum.Y, StartSize.Y + Delta.Y)
 
         UI.Size = UDim2.fromOffset(Width, Height)
-        UI.Position = UDim2.new(
-            StartPosition.X.Scale,
-            PositionX,
-            StartPosition.Y.Scale,
-            PositionY
-        )
 
-        if Callback then
-            Library:SafeCallback(Callback)
+        if ResizeCallback then
+            Library:SafeCallback(ResizeCallback)
         end
     end)
 
@@ -2713,7 +2678,6 @@ function Library:MakeResizable(UI: GuiObject, Callback: (() -> ())?)
     Library:GiveSignal(InputEnded)
     UI.Destroying:Once(StopResize)
 end
-
 function Library:MakeCover(Holder: GuiObject, Place: string)
     local Pos = Places[Place] or { 0, 0 }
     local Size = Sizes[Place] or { 1, 0.5 }
@@ -3246,14 +3210,15 @@ function Library:MakeBoxPopOut(Box: any, Options: {
                 return
             end
 
-            -- The outer border belongs to the resize handler, not the drag handler.
+            -- Only the bottom-right corner is reserved for resizing, just like
+            -- the original Resonance resize grip. Other edges stay interactive.
             local ScaleObject = Float:FindFirstChildOfClass("UIScale")
             local Scale = math.max((ScaleObject and ScaleObject.Scale) or Library.DPIScale or 1, 0.001)
-            local Border = math.max(10, 14 * Scale)
+            local CornerSize = 22 * Scale
             local LocalPoint = Point - Float.AbsolutePosition
             local FloatSize = Float.AbsoluteSize
-            if LocalPoint.X <= Border or LocalPoint.X >= FloatSize.X - Border
-                or LocalPoint.Y <= Border or LocalPoint.Y >= FloatSize.Y - Border then
+            if LocalPoint.X >= FloatSize.X - CornerSize
+                and LocalPoint.Y >= FloatSize.Y - CornerSize then
                 return
             end
         elseif Top ~= nil and not Header:IsDescendantOf(Top) then
