@@ -2589,63 +2589,127 @@ function Library:MakeDraggable(
     end)
 end
 
-function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: (() -> ())?)
-    local dragging = false
-    local startMouse = Vector2.zero
-    local startSize = Vector2.zero
-    local changed
-    local inputBegan = DragFrame.InputBegan:Connect(function(input)
-        if input.UserInputType ~= Enum.UserInputType.MouseButton1
-            and input.UserInputType ~= Enum.UserInputType.Touch then
+function Library:MakeResizable(UI: GuiObject, Callback: (() -> ())?)
+    local Resizing = false
+    local StartMouse = Vector2.zero
+    local StartSize = Vector2.zero
+    local StartPosition = UDim2.new()
+    local ActiveScale = 1
+    local ResizeEdges = {
+        Left = false,
+        Right = false,
+        Top = false,
+        Bottom = false,
+    }
+
+    local function StopResize()
+        Resizing = false
+        for Edge in ResizeEdges do
+            ResizeEdges[Edge] = false
+        end
+    end
+
+    local InputBegan = UserInputService.InputBegan:Connect(function(Input)
+        if Input.UserInputType ~= Enum.UserInputType.MouseButton1
+            and Input.UserInputType ~= Enum.UserInputType.Touch then
             return
         end
-        if not UI.Visible then return end
-        dragging = true
-        startMouse = Vector2.new(input.Position.X, input.Position.Y)
-        startSize = UI.AbsoluteSize
-        if changed then changed:Disconnect() end
-        changed = input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End
-                or input.UserInputState == Enum.UserInputState.Cancel then
-                dragging = false
-                if changed then changed:Disconnect(); changed = nil end
-            end
-        end)
-    end)
-
-    local inputChanged = UserInputService.InputChanged:Connect(function(input)
-        if not dragging or not UI.Parent or not UI.Visible then return end
-        if input.UserInputType ~= Enum.UserInputType.MouseMovement
-            and input.UserInputType ~= Enum.UserInputType.Touch then
+        if not UI.Parent or not UI.Visible then
             return
         end
-        local pointer = Vector2.new(input.Position.X, input.Position.Y)
-        local delta = pointer - startMouse
-        local minimum = Library.MinSize or Vector2.new(320, 220)
-        local width = math.max(minimum.X, startSize.X + delta.X)
-        local height = math.max(minimum.Y, startSize.Y + delta.Y)
-        UI.Size = UDim2.fromOffset(width, height)
-        if Callback then Library:SafeCallback(Callback) end
+
+        local Pointer = Vector2.new(Input.Position.X, Input.Position.Y)
+        local AbsolutePosition = UI.AbsolutePosition
+        local AbsoluteSize = UI.AbsoluteSize
+        local LocalX = Pointer.X - AbsolutePosition.X
+        local LocalY = Pointer.Y - AbsolutePosition.Y
+
+        if LocalX < 0 or LocalY < 0 or LocalX > AbsoluteSize.X or LocalY > AbsoluteSize.Y then
+            return
+        end
+
+        local UIScale = UI:FindFirstChildOfClass("UIScale")
+        ActiveScale = (UIScale and UIScale.Scale) or Library.DPIScale or 1
+        ActiveScale = math.max(ActiveScale, 0.001)
+        local Border = math.max(10, 14 * ActiveScale)
+
+        ResizeEdges.Left = LocalX <= Border
+        ResizeEdges.Right = LocalX >= AbsoluteSize.X - Border
+        ResizeEdges.Top = LocalY <= Border
+        ResizeEdges.Bottom = LocalY >= AbsoluteSize.Y - Border
+
+        if not (ResizeEdges.Left or ResizeEdges.Right or ResizeEdges.Top or ResizeEdges.Bottom) then
+            StopResize()
+            return
+        end
+
+        local TopFloat = GetTopFloatAt(Pointer)
+        if TopFloat and TopFloat ~= UI then
+            StopResize()
+            return
+        end
+
+        Resizing = true
+        StartMouse = Pointer
+        StartSize = AbsoluteSize / ActiveScale
+        StartPosition = UI.Position
     end)
 
-    local inputEnded = UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-            if changed then changed:Disconnect(); changed = nil end
+    local InputChanged = UserInputService.InputChanged:Connect(function(Input)
+        if not Resizing or not UI.Parent or not UI.Visible then
+            return
+        end
+        if Input.UserInputType ~= Enum.UserInputType.MouseMovement
+            and Input.UserInputType ~= Enum.UserInputType.Touch then
+            return
+        end
+
+        local Pointer = Vector2.new(Input.Position.X, Input.Position.Y)
+        local Delta = (Pointer - StartMouse) / ActiveScale
+        local Minimum = Library.MinSize or Vector2.new(320, 220)
+        local Width = StartSize.X
+        local Height = StartSize.Y
+        local PositionX = StartPosition.X.Offset
+        local PositionY = StartPosition.Y.Offset
+
+        if ResizeEdges.Left then
+            Width = math.max(Minimum.X, StartSize.X - Delta.X)
+            PositionX += (StartSize.X - Width) * (1 - UI.AnchorPoint.X)
+        elseif ResizeEdges.Right then
+            Width = math.max(Minimum.X, StartSize.X + Delta.X)
+        end
+
+        if ResizeEdges.Top then
+            Height = math.max(Minimum.Y, StartSize.Y - Delta.Y)
+            PositionY += (StartSize.Y - Height) * (1 - UI.AnchorPoint.Y)
+        elseif ResizeEdges.Bottom then
+            Height = math.max(Minimum.Y, StartSize.Y + Delta.Y)
+        end
+
+        UI.Size = UDim2.fromOffset(Width, Height)
+        UI.Position = UDim2.new(
+            StartPosition.X.Scale,
+            PositionX,
+            StartPosition.Y.Scale,
+            PositionY
+        )
+
+        if Callback then
+            Library:SafeCallback(Callback)
         end
     end)
 
-    Library:GiveSignal(inputBegan)
-    Library:GiveSignal(inputChanged)
-    Library:GiveSignal(inputEnded)
-    UI.Destroying:Once(function()
-        dragging = false
-        for _, connection in ipairs({inputBegan, inputChanged, inputEnded}) do
-            if connection and connection.Connected then connection:Disconnect() end
+    local InputEnded = UserInputService.InputEnded:Connect(function(Input)
+        if Input.UserInputType == Enum.UserInputType.MouseButton1
+            or Input.UserInputType == Enum.UserInputType.Touch then
+            StopResize()
         end
-        if changed and changed.Connected then changed:Disconnect() end
     end)
+
+    Library:GiveSignal(InputBegan)
+    Library:GiveSignal(InputChanged)
+    Library:GiveSignal(InputEnded)
+    UI.Destroying:Once(StopResize)
 end
 
 function Library:MakeCover(Holder: GuiObject, Place: string)
@@ -3181,33 +3245,41 @@ function Library:MakeBoxPopOut(Box: any, Options: {
             return
         end
 
-        DragState = "Holding"
         DragInput = Input
         PressMouse = Vector2.new(Input.Position.X, Input.Position.Y)
         DragStartPos = nil
         DragDidMove = false
 
+        -- A detached Resonance panel is already popped out, so it should drag
+        -- immediately instead of waiting for the pop-out hold timer.
         if Box.PoppedOut and Float then
+            DragState = "Dragging"
             RaiseFloat()
+            DragStartPos = Float.Position
+        else
+            DragState = "Holding"
         end
 
         DragChanged = Input.Changed:Connect(function()
-            if Input.UserInputState == Enum.UserInputState.End then
+            if Input.UserInputState == Enum.UserInputState.End
+                or Input.UserInputState == Enum.UserInputState.Cancel then
                 StopDrag()
             end
         end)
 
-        task.delay(Library.PopOutHoldTime, function()
-            if (DragState :: any) ~= "Holding" or DragInput ~= Input then
-                return
-            end
+        if DragState == "Holding" then
+            task.delay(Library.PopOutHoldTime, function()
+                if (DragState :: any) ~= "Holding" or DragInput ~= Input then
+                    return
+                end
 
-            DragState = "Dragging"
-            if Box.PoppedOut and Float then
-                RaiseFloat()
-                DragStartPos = Float.Position
-            end
-        end)
+                DragState = "Dragging"
+                if Box.PoppedOut and Float then
+                    RaiseFloat()
+                    DragStartPos = Float.Position
+                end
+            end)
+        end
     end
 
     local function UpdateDrag(Input: InputObject)
@@ -13878,7 +13950,18 @@ function Library:CreateWindow(WindowInfo)
                 local ContentSize = (GroupboxList.AbsoluteContentSize.Y / Library.DPIScale) + 14
                 local ContainerSize = ContentSize
                 if Groupbox.PoppedOut then
-                    ContainerSize = math.min(ContainerSize, GetPopOutBodyMaxHeight(Groupbox, TopSize + 1))
+                    local MaximumBody = GetPopOutBodyMaxHeight(Groupbox, TopSize + 1)
+                    if Groupbox.PopOutFillHeight and Groupbox.PopOutFloat then
+                        local FloatScale = Groupbox.PopOutFloat:FindFirstChildOfClass("UIScale")
+                        local Scale = math.max((FloatScale and FloatScale.Scale) or Library.DPIScale or 1, 0.001)
+                        local AvailableBody = math.max(
+                            0,
+                            Groupbox.PopOutFloat.AbsoluteSize.Y / Scale - TopSize - 1
+                        )
+                        ContainerSize = math.min(MaximumBody, AvailableBody)
+                    else
+                        ContainerSize = math.min(ContainerSize, MaximumBody)
+                    end
                 elseif typeof(Groupbox.MaxHeight) == "number" then
                     ContainerSize = math.min(ContainerSize, math.max(Groupbox.MaxHeight - TopSize - 1, 0))
                 end
@@ -16782,6 +16865,7 @@ function Library:CreatePanel(PanelInfo)
             local h = math.max(Panel.MinSize.Y, Size.Y.Offset)
             Float.AutomaticSize = Enum.AutomaticSize.None
             Float.Size = UDim2.fromOffset(w, h)
+            Box.PopOutFillHeight = true
 
             if Box.Holder then
                 Box.Holder.Size = UDim2.new(1, 0, 1, 0)
@@ -16793,42 +16877,7 @@ function Library:CreatePanel(PanelInfo)
                 Box:Resize(true)
             end
 
-            local function MakeResizeEdge(Name, Position, EdgeSize)
-                return New("TextButton", {
-                    Name = Name,
-                    Position = Position,
-                    Size = EdgeSize,
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    Text = "",
-                    AutoButtonColor = false,
-                    Active = true,
-                    ZIndex = 100,
-                    Parent = Float,
-                })
-            end
-
-            -- Transparent hit areas sit directly on the real right and bottom borders.
-            local RightEdge = MakeResizeEdge(
-                "ResizeRightEdge",
-                UDim2.new(1, -8, 0, 8),
-                UDim2.new(0, 8, 1, -16)
-            )
-            local BottomEdge = MakeResizeEdge(
-                "ResizeBottomEdge",
-                UDim2.new(0, 8, 1, -8),
-                UDim2.new(1, -16, 0, 8)
-            )
-            local CornerEdge = MakeResizeEdge(
-                "ResizeCornerEdge",
-                UDim2.new(1, -16, 1, -16),
-                UDim2.fromOffset(16, 16)
-            )
-
             local function ResizeCallback()
-                if Box.Holder then
-                    Box.Holder.Size = UDim2.new(1, 0, 1, 0)
-                end
                 if Box.BoxHolder then
                     Box.BoxHolder.Size = UDim2.new(1, 0, 1, 0)
                 end
@@ -16837,9 +16886,9 @@ function Library:CreatePanel(PanelInfo)
                 end
             end
 
-            Library:MakeResizable(Float, RightEdge, ResizeCallback)
-            Library:MakeResizable(Float, BottomEdge, ResizeCallback)
-            Library:MakeResizable(Float, CornerEdge, ResizeCallback)
+            -- Detect and resize from the actual window borders. This deliberately
+            -- avoids child hitboxes because Float is controlled by a UIListLayout.
+            Library:MakeResizable(Float, ResizeCallback)
         end
 
         Panel:SetOpen(true)
