@@ -299,6 +299,7 @@ local Library = {
 
     --// Mouse \\--
     OriginalMouseIconEnabled = UserInputService.MouseIconEnabled,
+    OriginalMouseBehavior = UserInputService.MouseBehavior,
     ShowCursorBinding = string.sub(tostring({}), 10),
 
     --// Image Manager \\--
@@ -15686,6 +15687,75 @@ function Library:CreateWindow(WindowInfo)
         return Dialog
     end
 
+    local function IsExternalMenuOpen()
+        local PlayerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        local MenuGui = PlayerGui and PlayerGui:FindFirstChild("MenuGui")
+        if not MenuGui or (MenuGui:IsA("ScreenGui") and not MenuGui.Enabled) then
+            return false
+        end
+
+        local Menu = MenuGui:FindFirstChild("Menu")
+        return Menu ~= nil and Menu:IsA("GuiObject") and Menu.Visible == true
+    end
+
+    function Window:SetCursorUnlocked(Enabled: boolean)
+        Enabled = Enabled == true
+        local ExternalMenuOpen = IsExternalMenuOpen()
+
+        if WindowInfo.UnlockMouseWhileOpen or ExternalMenuOpen then
+            ModalElement.Modal = Enabled or ExternalMenuOpen
+        end
+
+        if Enabled and not Library.IsMobile then
+            local ShowCursorBinding = Library.ShowCursorBinding
+            pcall(function()
+                RunService:UnbindFromRenderStep(ShowCursorBinding)
+            end)
+
+            RunService:BindToRenderStep(ShowCursorBinding, Enum.RenderPriority.Last.Value, function()
+                if Library.Unloaded == true or not (Library.Toggled and ScreenGui and ScreenGui.Parent) then
+                    if IsExternalMenuOpen() then
+                        ModalElement.Modal = true
+                        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                        UserInputService.MouseIconEnabled = true
+                        Cursor.Visible = false
+                    else
+                        RestoreMouseIcon()
+                    end
+                    return
+                end
+
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                UserInputService.MouseIconEnabled = not Library.ShowCustomCursor
+                Cursor.Position = UDim2.fromOffset(Mouse.X, Mouse.Y)
+                Cursor.Visible = Library.ShowCustomCursor
+            end)
+        elseif not Enabled then
+            pcall(function()
+                RunService:UnbindFromRenderStep(Library.ShowCursorBinding)
+            end)
+
+            if ExternalMenuOpen then
+                ModalElement.Modal = true
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                UserInputService.MouseIconEnabled = true
+                Cursor.Visible = false
+            else
+                if WindowInfo.UnlockMouseWhileOpen then
+                    ModalElement.Modal = false
+                end
+                RestoreMouseIcon()
+                UserInputService.MouseBehavior = Library.OriginalMouseBehavior
+                TooltipLabel.Visible = false
+                CloseMenus()
+            end
+        end
+    end
+
+    Library.CursorUnlockCallback = function(Enabled)
+        Window:SetCursorUnlocked(Enabled == true)
+    end
+
     function Window:Toggle(Value: boolean?)
         if Fading then
             return
@@ -15743,31 +15813,7 @@ function Library:CreateWindow(WindowInfo)
             MainFrame.Visible = Library.Toggled
         end
 
-        if WindowInfo.UnlockMouseWhileOpen then
-            ModalElement.Modal = Library.Toggled
-        end
-
-        if Library.Toggled and not Library.IsMobile then
-            local ShowCursorBinding = Library.ShowCursorBinding
-            Library.OriginalMouseIconEnabled = UserInputService.MouseIconEnabled
-
-            pcall(function() RunService:UnbindFromRenderStep(ShowCursorBinding) end)
-            RunService:BindToRenderStep(ShowCursorBinding, Enum.RenderPriority.Last.Value, function()
-                UserInputService.MouseIconEnabled = not Library.ShowCustomCursor
-
-                Cursor.Position = UDim2.fromOffset(Mouse.X, Mouse.Y)
-                Cursor.Visible = Library.ShowCustomCursor
-
-                if Library.Unloaded == true or not (Library.Toggled and ScreenGui and ScreenGui.Parent) then
-                    RestoreMouseIcon()
-                end
-            end)
-        elseif not Library.Toggled then
-            RestoreMouseIcon()
-            TooltipLabel.Visible = false
-
-            CloseMenus()
-        end
+        Window:SetCursorUnlocked(Library.Toggled)
     end
 
     function Library:Toggle(Value: boolean?)
@@ -16676,6 +16722,18 @@ Library:GiveSignal(Teams.ChildRemoved:Connect(OnTeamChange))
 function Library:Unload()
     Library.Unloaded = true
 
+    -- Release this library's modal/cursor state before destroying its ScreenGui.
+    if Library.CursorUnlockCallback then
+        pcall(Library.CursorUnlockCallback, false)
+        Library.CursorUnlockCallback = nil
+    else
+        pcall(function()
+            ModalElement.Modal = false
+            RestoreMouseIcon()
+            UserInputService.MouseBehavior = Library.OriginalMouseBehavior
+        end)
+    end
+
     --// Disconnect connections
     for Index = #Library.Signals, 1, -1 do
         local Connection = table.remove(Library.Signals, Index)
@@ -16837,6 +16895,10 @@ function Library:CreatePanel(PanelInfo)
             Float.Visible = Panel.Open
         end
         Library.Toggled = Panel.Open
+
+        if Window.SetCursorUnlocked then
+            Window:SetCursorUnlocked(Panel.Open)
+        end
     end
 
     function Panel:Toggle()
