@@ -586,6 +586,7 @@ local function PacketHandler(player, data, method)
 	if not state then
 		state = {
 			IsLagging = false,
+			SizeChanged = false,
 			LastTime = 0,
 			LastSize = nil,
 			LagCheck = nil,
@@ -593,42 +594,64 @@ local function PacketHandler(player, data, method)
 		PacketData[player] = state
 	end
 
+	local lastSize = #str
+	local preview = string.sub(str, 1, 15)
+	local packetSize = string.format("%.2f", SizeInMB(str))
+	local playerName = FormatPlayer(player)
+
 	if not state.IsLagging then
 		state.IsLagging = true
+		state.SizeChanged = false
 		Notify(
-			"Player: " .. FormatPlayer(player)
+			"Player: " .. playerName
 				.. "\nStatus: Started packet lagging"
 				.. "\nMethod: " .. methodName
-				.. "\nPacket Size: " .. string.format("%.2f", SizeInMB(str)) .. " MB"
-				.. "\nPreview: " .. string.sub(str, 1, 15),
+				.. "\nPacket Size: " .. packetSize .. " MB"
+				.. "\nPreview: " .. preview,
 			7,
 			"Packet Lag Detected"
 		)
 	end
 
+	if state.LastSize then
+		local sizeDifference = math.abs(lastSize - state.LastSize)
+		if sizeDifference >= 25000 and not state.SizeChanged then
+			state.SizeChanged = true
+			Notify(
+				"Player: " .. playerName
+					.. "\nStatus: Packet size changed"
+					.. "\nMethod: " .. methodName
+					.. "\nNew Packet Size: " .. packetSize .. " MB"
+					.. "\nDifference: " .. math.floor(sizeDifference / 1024) .. " KB"
+					.. "\nPreview: " .. preview,
+				6,
+				"Packet Size Changed"
+			)
+		end
+	end
+
 	state.LastTime = os.clock()
-	state.LastSize = #str
+	state.LastSize = lastSize
 	if state.LagCheck then
 		pcall(task.cancel, state.LagCheck)
 	end
 	state.LagCheck = task.delay(8, function()
-		if isUnloading or PacketData[player] ~= state or not state.IsLagging then
+		if isUnloading or PacketData[player] ~= state then
 			return
 		end
-		if os.clock() - state.LastTime < 8 then
-			return
+		if os.clock() - state.LastTime >= 8 then
+			state.IsLagging = false
+			state.SizeChanged = false
+			state.LagCheck = nil
+			state.LastSize = nil
+			Notify(
+				"Player: " .. playerName
+					.. "\nStatus: Stopped packet lagging"
+					.. "\nMethod: " .. methodName,
+				7,
+				"Packet Lag Ended"
+			)
 		end
-
-		state.IsLagging = false
-		state.LagCheck = nil
-		state.LastSize = nil
-		Notify(
-			"Player: " .. FormatPlayer(player)
-				.. "\nStatus: Stopped packet lagging"
-				.. "\nMethod: " .. methodName,
-			7,
-			"Packet Lag Ended"
-		)
 	end)
 end
 
