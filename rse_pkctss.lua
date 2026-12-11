@@ -1,19 +1,134 @@
 local env = getgenv and getgenv() or _G
 local LegacyPrefix = "Reso" .. "nance"
+local wasPacketsRunning = env.ResonancePacketsRunning == true
 
--- Stop any previous instance, including builds that used the old environment keys.
-local previousUnload = env.ResonancePacketsUnload or env[LegacyPrefix .. "Unload"]
+-- Preserve the host Resonance library before this add-on loads its own library.
+local function isScreenGui(value)
+	return typeof(value) == "Instance" and value:IsA("ScreenGui") and value.Parent ~= nil
+end
+
+local function isGuiObject(value)
+	return typeof(value) == "Instance" and value:IsA("GuiObject") and value.Parent ~= nil
+end
+
+local function getMainFrame(gui, library)
+	local main = library and library.MainFrame
+	if isGuiObject(main) then
+		return main
+	end
+	if not isScreenGui(gui) then
+		return nil
+	end
+	main = gui:FindFirstChild("Main", true) or gui:FindFirstChild("MainFrame", true)
+	return isGuiObject(main) and main or nil
+end
+
+local function isResonanceLibrary(value)
+	if type(value) ~= "table" then
+		return false
+	end
+	local gui = value.ScreenGui
+	if not isScreenGui(gui) or string.find(string.lower(gui.Name), "packet", 1, true) then
+		return false
+	end
+	return isGuiObject(value.MainFrame) or getMainFrame(gui, value) ~= nil
+end
+
+local function findResonanceGui()
+	local roots = {}
+	local function addRoot(root)
+		if typeof(root) == "Instance" and not table.find(roots, root) then
+			table.insert(roots, root)
+		end
+	end
+
+	pcall(function() addRoot(game:GetService("CoreGui")) end)
+	pcall(function()
+		local player = game:GetService("Players").LocalPlayer
+		if player then addRoot(player:FindFirstChildOfClass("PlayerGui")) end
+	end)
+	if type(gethui) == "function" then
+		pcall(function() addRoot(gethui()) end)
+	end
+
+	local names = {
+		resonance = true,
+		reso = true,
+		resonancegui = true,
+		resogui = true,
+		resonanceui = true,
+		resoui = true,
+	}
+	for _, root in ipairs(roots) do
+		local objects = {root}
+		for _, child in ipairs(root:GetDescendants()) do
+			table.insert(objects, child)
+		end
+		for _, object in ipairs(objects) do
+			if isScreenGui(object) then
+				local name = string.lower(object.Name):gsub("[%s_%-]", "")
+				local hasMain = getMainFrame(object, nil) ~= nil
+				if not string.find(name, "packet", 1, true)
+					and (names[name] or (name == "obsidian" and hasMain)) then
+					return object
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local hostLibrary = env.ResonancePacketsHostLibrary
+if not isResonanceLibrary(hostLibrary) then
+	hostLibrary = nil
+	-- On a first launch env.Library still belongs to the already-running host.
+	-- On re-execute, do not mistake the previous add-on's library for Resonance.
+	if not wasPacketsRunning and isResonanceLibrary(env.Library) then
+		hostLibrary = env.Library
+	end
+end
+
+local hostGui = hostLibrary and hostLibrary.ScreenGui or env.ResonancePacketsHostGui
+if not isScreenGui(hostGui) then
+	hostGui = findResonanceGui()
+end
+
+-- Stop only the previous Resonance Packets instance. Never call or reset
+-- Resonance's own unload/running flags.
+local previousUnload = env.ResonancePacketsUnload
 if previousUnload then
 	pcall(previousUnload)
-	env.ResonancePacketsUnload = nil
-	env[LegacyPrefix .. "Unload"] = nil
+end
+env.ResonancePacketsUnload = nil
+env.ResonancePacketsRunning = false
+env.ResonancePacketsStarting = false
+task.wait(0.15)
+
+-- Allow auto-executors to start this add-on just before Resonance finishes loading.
+for _ = 1, 40 do
+	if isScreenGui(hostGui) or isResonanceLibrary(hostLibrary) then
+		break
+	end
+	if not hostLibrary and not wasPacketsRunning and isResonanceLibrary(env.Library) then
+		hostLibrary = env.Library
+		hostGui = hostLibrary.ScreenGui
+	else
+		hostGui = findResonanceGui()
+	end
+	task.wait(0.25)
 end
 
-if env.ResonancePacketsRunning or env[LegacyPrefix .. "Running"] then
-	env.ResonancePacketsRunning = false
-	env[LegacyPrefix .. "Running"] = false
-	task.wait(0.15)
+if not isScreenGui(hostGui) then
+	warn("[Resonance Packets] Resonance not loaded")
+	return
 end
+
+if hostLibrary and not isResonanceLibrary(hostLibrary) then
+	hostLibrary = nil
+end
+env.ResonancePacketsHostLibrary = hostLibrary
+env.ResonancePacketsHostGui = hostGui
+print("[Resonance Packets] Resonance loaded")
 
 env.ResonancePacketsRunning = true
 env.ResonancePacketsStarting = true
@@ -28,6 +143,8 @@ local function loadFromRepo(path)
 end
 
 local lib = loadFromRepo("Library.lua")
+env.ResonancePacketsLibrary = lib
+env.ResonancePacketsScreenGui = lib.ScreenGui
 
 -- Edit these values to customize the panel and its resize hitbox.
 local UI_CONFIG = {
@@ -654,6 +771,8 @@ local activeFloat = nil
 task.defer(function()
 	task.wait(0.05)
 	Panel:Commit(PacketsBox, savedPos or defaultPos)
+	-- The add-on panel mirrors the host Resonance window from its first frame.
+	Panel:SetOpen(false)
 
 	local float = Panel.Float
 	if float then
@@ -712,6 +831,47 @@ local function fullUnload()
 end
 
 env.ResonancePacketsUnload = fullUnload
+
+-- Keep this add-on visible exactly while the host Resonance window is visible.
+local function getResonanceVisible()
+	if not isScreenGui(hostGui) then
+		return false
+	end
+	if not hostGui.Enabled then
+		return false
+	end
+
+	local mainFrame = getMainFrame(hostGui, hostLibrary)
+	if mainFrame then
+		return mainFrame.Visible
+	end
+	if hostLibrary and type(hostLibrary.Toggled) == "boolean" then
+		return hostLibrary.Toggled
+	end
+	return true
+end
+
+task.spawn(function()
+	local lastVisible = nil
+	while not isUnloading and env.ResonancePacketsRunning do
+		local hostExists = isScreenGui(hostGui)
+		if not hostExists then
+			if lastVisible ~= false then
+				warn("[Resonance Packets] Resonance not loaded")
+				Panel:SetOpen(false)
+				lastVisible = false
+			end
+		else
+			local visible = getResonanceVisible()
+			if visible ~= lastVisible then
+				Panel:SetOpen(visible)
+				print("[Resonance Packets] Resonance " .. (visible and "visible" or "hidden") .. " - panel synchronized")
+				lastVisible = visible
+			end
+		end
+		task.wait(0.1)
+	end
+end)
 
 lib:OnUnload(function()
 	fullUnload()
