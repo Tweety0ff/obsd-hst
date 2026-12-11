@@ -438,7 +438,8 @@ local function loadWindowState()
 		end
 	end
 
-	local heightRevision = stateData and tonumber(stateData.HeightRevision) or 0
+	local heightRevision = (stateData and tonumber(stateData.HeightRevision))
+		or tonumber(env.ResonanceWindowHeightRevision) or 0
 	if heightRevision < 1 then
 		if loadedSize then
 			loadedSize = Vector2.new(loadedSize.X, math.max(UI_CONFIG.MinimumPanelHeight, math.floor(loadedSize.Y * 8 / 9 + 0.5)))
@@ -475,6 +476,7 @@ local function saveWindowState(pos, size)
 			old.X, old.Y, old.XS, old.YS = pos.X.Offset, pos.Y.Offset, pos.X.Scale, pos.Y.Scale
 		end
 		if typeof(size) == "Vector2" then old.W, old.H = size.X, size.Y end
+		old.HeightRevision = tonumber(env.ResonanceWindowHeightRevision) or 1
 		writefile(POS_FILE, HttpService:JSONEncode(old))
 	end)
 end
