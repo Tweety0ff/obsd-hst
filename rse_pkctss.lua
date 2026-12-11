@@ -30,9 +30,9 @@ local UI_CONFIG = {
 	ResizeHandleHeight = 22,
 	ResizeHandleScale = 1,
 	DefaultPanelWidth = 460,
-	DefaultPanelHeight = 340,
+	DefaultPanelHeight = 302,
 	MinimumPanelWidth = 320,
-	MinimumPanelHeight = 220,
+	MinimumPanelHeight = 195,
 }
 
 lib.ResizeHandleSize = Vector2.new(UI_CONFIG.ResizeHandleWidth, UI_CONFIG.ResizeHandleHeight)
@@ -46,8 +46,8 @@ if type(lib.CreatePanel) ~= "function" then
 	function lib:CreatePanel(PanelInfo)
 		PanelInfo = PanelInfo or {}
 		local Title = PanelInfo.Title or "Panel"
-		local Size = PanelInfo.Size or UDim2.fromOffset(460, 340)
-		local MinSize = PanelInfo.MinSize or Vector2.new(320, 220)
+		local Size = PanelInfo.Size or UDim2.fromOffset(460, 302)
+		local MinSize = PanelInfo.MinSize or Vector2.new(320, 195)
 		local ToggleKey = PanelInfo.ToggleKeybind or Enum.KeyCode.N
 		local CornerRadius = PanelInfo.CornerRadius or 15
 		local Position = PanelInfo.Position
@@ -461,7 +461,7 @@ local savedPos, savedSize = loadWindowState()
 local cam = workspace.CurrentCamera
 local defaultPos = UDim2.fromOffset(
 	math.floor(cam.ViewportSize.X * 0.5 - 180),
-	math.floor(cam.ViewportSize.Y * 0.5 - 140)
+	math.floor(cam.ViewportSize.Y * 0.5 - 151)
 )
 
 if type(lib2) == "table" then
